@@ -21,6 +21,15 @@
   })();
 </script>
 <meta charset="utf-8" />
+<script>
+  /* apply the saved theme before first paint; Auto follows the system */
+  try{
+    var _cgTheme = (JSON.parse(localStorage.getItem("cg-settings") || "{}") || {}).theme;
+    var _cgDark = _cgTheme === "dark" ||
+      ((_cgTheme !== "light") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.setAttribute("data-theme", _cgDark ? "dark" : "light");
+  }catch(e){}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" type="image/png" id="favicon" />
@@ -52,7 +61,7 @@
     font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     font-size:16px; font-weight:400; line-height:1.5; min-height:100dvh;
     -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
-    transition:background-color .45s ease,color .35s ease;
+    transition:background-color .45s ease,color .35s ease;overflow-x:hidden;
   }
   button,input,select{font:inherit;color:inherit}
   h1,h2,h3,th,b,strong{font-weight:500}
@@ -74,7 +83,8 @@
   }
 
   /* ---------- layout ---------- */
-  .shell{max-width:680px;margin:0 auto;padding:82px 18px 140px}
+  .shell{max-width:680px;margin:0 auto;
+    padding:82px max(18px,env(safe-area-inset-right,0px)) 140px max(18px,env(safe-area-inset-left,0px))}
   header.top{display:flex;align-items:center;gap:13px;margin-bottom:24px;animation:riseIn .45s var(--ease-out) both}
   .mark{width:42px;height:42px;flex:0 0 42px;object-fit:contain;display:block}
   .top h1{font-size:22px;margin:0;font-weight:500;letter-spacing:-.015em;line-height:1.2}
@@ -101,6 +111,7 @@
     from{opacity:.4;transform:scale(.97)}to{opacity:1;transform:scale(1)}
   }
   #view.viewEnter .summary,
+  #view.viewEnter .signinWrap,
   #view.viewEnter .courseGrid .courseCard,
   #view.viewEnter .upSec,
   #view.viewEnter .setCol,
@@ -178,6 +189,29 @@
     animation:barGrow .7s var(--ease-out) both;transition:background-color .35s ease}
   .ccBar>i.good{background:var(--green)} .ccBar>i.mid{background:var(--amber)} .ccBar>i.bad{background:var(--bad)}
   @keyframes barGrow{from{width:0}to{width:var(--w,0%)}}
+  /* per-course loading: shown on every card, phone and desktop, until
+     that course's assignments + groups have both landed */
+  .ccLoad{margin-top:14px}
+  .ccLoadRow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gray)}
+  .ccLoadRow .dot{flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:var(--loader);
+    animation:loadPulse 1.4s ease-in-out infinite}
+  .ccLoadRow .ccLoadPct{margin-left:auto;font-weight:500;color:var(--loader);
+    font-variant-numeric:tabular-nums}
+  .ccLoadBar{margin-top:8px;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+  .ccLoadBar>i{display:block;height:100%;border-radius:3px;background:var(--loader);
+    width:var(--w,0%);transition:width .6s var(--ease-out)}
+  @keyframes loadPulse{0%,100%{opacity:.35}50%{opacity:1}}
+  /* overall loading banner (summary area on desktop, under the summary
+     on phone — the notch trace + readout run alongside it there) */
+  .loadBanner{padding:18px 22px}
+  .loadBannerRow{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .loadBannerRow .t{font-size:15px;font-weight:500}
+  .loadBannerRow .pct{margin-left:auto;font-size:22px;font-weight:400;color:var(--loader);
+    font-variant-numeric:tabular-nums;line-height:1}
+  .loadBannerRow .count{font-size:13px;color:var(--gray);font-variant-numeric:tabular-nums}
+  .loadBar{margin-top:12px;height:8px;border-radius:4px;background:var(--track);overflow:hidden}
+  .loadBar>i{display:block;height:100%;border-radius:4px;background:var(--loader);
+    width:var(--w,0%);transition:width .35s var(--ease-out)}
 
   /* category bars (detail only) */
   .catBars{margin-top:14px;display:flex;flex-direction:column;gap:9px}
@@ -233,6 +267,7 @@
   .state.await{background:var(--amber);color:#fff}
   .state.whatif{background:var(--loader);color:#fff}
 
+  .aRow,.wiRow,.upRow{content-visibility:auto;contain-intrinsic-size:auto 72px}
   /* what-if */
   .chips{display:flex;gap:8px;flex-wrap:wrap;padding:2px 2px 14px}
   .chip{
@@ -367,6 +402,17 @@
   .authBtn{margin-left:auto;flex:0 0 auto}
   /* sign-in */
   .signinCard{max-width:560px}
+  .signinWrap{min-width:0}
+  @media (min-width:640px){
+    /* centered, sensibly-sized sign-in column — never stretched or
+       stranded at the left of a wide desktop shell */
+    .signinWrap{max-width:540px;margin:34px auto 0}
+    .signinWrap>h2.sec{margin:0 2px 14px}
+    .signinCard{max-width:none;padding:30px 32px}
+  }
+  @media (min-width:1024px){
+    .signinWrap{margin-top:54px}
+  }
   .field{margin-top:16px}
   .field label{display:block;font-size:13.5px;font-weight:500;margin-bottom:7px}
   .field input[type="text"],.field input[type="password"]{width:100%}
@@ -383,6 +429,10 @@
   .primaryBtn[disabled]:active{transform:none}
   .howBtn .chev{display:inline-block;transition:transform .35s var(--ease);margin-left:3px}
   .howBtn[aria-expanded="true"] .chev{transform:rotate(180deg)}
+  .setRow.proxyField{display:block}
+  .proxyField input[type="text"]{width:100%;margin-top:12px}
+  .proxyMsg{font-size:12.5px;color:var(--gray);margin-top:7px;min-height:18px}
+  .proxyMsg.bad{color:var(--bad)}
 
   /* ---------- widget (home screen / watch glance) ---------- */
   #widget{display:none}
@@ -449,15 +499,33 @@
     .stat:hover{transform:translateY(-1px)}
   }
   /* ---------- desktop ---------- */
+  @media (min-width:760px) and (max-width:1023px){
+    .shell{max-width:880px}
+    .courseGrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  }
   @media (min-width:1024px){
-    .shell{max-width:1180px;padding:40px 28px 132px}
+    .shell{max-width:1240px;padding:40px 28px 132px}
     .top h1{font-size:26px}
     .mark{width:46px;height:46px;flex-basis:46px}
     /* desktop has no top bar — the notch trace is phone-only */
     #notchWrap{display:none}
     #traceReadout{display:none}
     .notchOnly{display:none}
-    .courseGrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+    /* smaller, squarer cards: 3 across, near-square, name on top,
+       percentage below it, grade bar pinned to the bottom */
+    .courseGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+    .courseCard{display:flex;flex-direction:column;aspect-ratio:4/3;
+      padding:18px 18px 16px;border-radius:20px}
+    .courseCard .ccTop{flex:1;flex-direction:column;align-items:flex-start;gap:8px;min-height:0}
+    .courseCard .ccName{font-size:15.5px;display:-webkit-box;-webkit-line-clamp:2;
+      -webkit-box-orient:vertical;overflow:hidden}
+    .courseCard .ccMeta{font-size:12.5px}
+    .courseCard .ccPct{margin-top:auto;text-align:left}
+    .courseCard .ccPct .p{font-size:38px}
+    .courseCard .ccBar{margin-top:12px}
+    .courseCard .ccLoad{margin-top:10px}
+    .summary{padding:22px 24px}
+    .summary .bigPct{font-size:48px}
     .detailGrid{display:grid;grid-template-columns:430px minmax(0,1fr);gap:24px;align-items:start}
     .detailSide{position:sticky;top:24px}
     .wiGrid{display:grid;grid-template-columns:410px minmax(0,1fr);gap:24px;align-items:start}
@@ -474,8 +542,9 @@
     #collapseBtn{flex-basis:40px;min-height:46px}
     body.barHidden #bottomBar{transform:translate(-50%,180%)}
   }
-  @media (min-width:1600px){
-    .shell{max-width:1240px}
+  @media (min-width:1360px){
+    .shell{max-width:1360px}
+    .courseGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
   }
   @media (prefers-reduced-motion:reduce){
     *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}
@@ -544,13 +613,16 @@ function storeGet(k, fallback){
 function storeSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 
 var settings = Object.assign({theme:"system", color:"#E03C31", radius:29.5}, storeGet("cg-settings", {}));
+if(settings.theme === "auto") settings.theme = "system"; /* Auto = follow system */
+if(["light","dark","system"].indexOf(settings.theme) === -1) settings.theme = "system";
 var whatif   = {};   /* assignmentId -> hypothetical score (loaded per account) */
+var wiVersion = 0;   /* bumped on what-if edits; invalidates calc cache */
 var hypo     = {};   /* courseId -> [{id,name,groupId,pts,score}] */
 /* what-if edits are kept per account, so a friend signing in on this
    device never sees (or overwrites) someone else's edits */
 var wiScope = "";
-function saveWhatif(){ storeSet("cg-whatif" + wiScope, whatif); }
-function saveHypo(){ storeSet("cg-hypo" + wiScope, hypo); }
+function saveWhatif(){ wiVersion++; storeSet("cg-whatif" + wiScope, whatif); }
+function saveHypo(){ wiVersion++; storeSet("cg-hypo" + wiScope, hypo); }
 function loadWhatifScope(scope){
   wiScope = scope ? "-" + scope : "";
   whatif = storeGet("cg-whatif" + wiScope, {});
@@ -638,6 +710,9 @@ function stateLabel(a){
 
 /* ---------- grade math (weighted groups, renormalized) ---------- */
 function courseCalc(course){
+  var cacheKey = (course._v || 0) + ":" + wiVersion + ":" +
+    course.assignments.length + ":" + course.assignment_groups.length;
+  if(course._calc && course._calcKey === cacheKey) return course._calc;
   var groups = course.assignment_groups.map(function(g){
     return {id:g.id, name:g.name, weight:g.group_weight||0,
       earned:0, possible:0, remPts:0, wiEarned:0, wiPossible:0,
@@ -646,7 +721,13 @@ function courseCalc(course){
   var byId = {}; groups.forEach(function(g){ byId[g.id]=g; });
   var remaining = [];
   course.assignments.forEach(function(a){
-    var g = byId[a.assignment_group_id]; if(!g) return;
+    var g = byId[a.assignment_group_id];
+    if(!g){ /* groups request failed/missing: synthesize so grades still show */
+      g = {id:a.assignment_group_id, name:"Assignments", weight:0,
+        earned:0, possible:0, remPts:0, wiEarned:0, wiPossible:0,
+        gradedCount:0, remCount:0};
+      byId[g.id] = g; groups.push(g);
+    }
     if(isGraded(a) && countsInGrade(a)){
       g.earned += a.submission.score; g.possible += a.points_possible; g.gradedCount++;
     } else if(whatifEligible(a)){
@@ -681,6 +762,12 @@ function courseCalc(course){
     return p>0 ? 100*e/p : null;
   }
   var current = weighted(false), projected = weighted(true);
+  if(current == null && course.current_score != null){
+    /* assignments not in yet (or none graded): Canvas's own current
+       score, sent with the course list, is the grade to show */
+    current = course.current_score;
+    if(projected == null) projected = current;
+  }
   var wiCount = remaining.filter(function(a){ return whatif[a.id]!=null; }).length
               + (hypo[course.id]||[]).length;
   /* uniform % needed on ALL remaining work to hit a target */
@@ -704,13 +791,15 @@ function courseCalc(course){
     if(B<=0) return (100*A/W >= target) ? -1 : Infinity; /* -1 = already secured */
     return 100*(target/100*W - A)/B;
   }
-  return {
+  var result = {
     groups:groups, current:current, projected:projected, remaining:remaining,
     wiCount:wiCount,
     needed:{90:needed(90), 80:needed(80), 70:needed(70)},
     gradedTotal: groups.reduce(function(s,g){return s+g.gradedCount;},0),
     remTotalPts: groups.reduce(function(s,g){return s+g.remPts;},0)
   };
+  course._calc = result; course._calcKey = cacheKey;
+  return result;
 }
 function overallAvg(){
   var vals = [];
@@ -753,7 +842,10 @@ function drawTrace(pct){
   var p = Math.max(0, Math.min(100, pct||0));
   prog.style.strokeDashoffset = trace.len * (1 - p/100);
 }
-function setTrace(pct, animate){
+function setTrace(pct, animate, force){
+  /* while connecting, the loading percentage owns the readout — a
+     re-render must not blank it or reset the progress */
+  if(!force && typeof auth !== "undefined" && auth.connecting) return;
   trace.target = pct;
   /* the readout number is final right away — only the line sweeps */
   document.getElementById("traceReadout").textContent =
@@ -790,6 +882,105 @@ function pulseTrace(ms){
   }
   trace.pulseRaf = requestAnimationFrame(step);
 }
+/* Real loading progress: completed requests / total requests
+   (1 for the course list + 2 per course: assignments and groups).
+   The displayed percentage interpolates smoothly toward the real
+   value, never goes backwards, and reaches 100% only when every
+   request has finished. It drives the mobile notch trace + readout
+   and the percentage text in the header / sign-in / summary. */
+var loadProg = {done:0, total:1, display:0, target:0, raf:null,
+                active:false, onDone:null, lastShown:-1};
+function loadPctTarget(){
+  if(loadProg.done >= loadProg.total) return 100;
+  return Math.min(99, 100 * loadProg.done / Math.max(1, loadProg.total));
+}
+function updateLoadDom(){
+  var pct = Math.floor(loadProg.display);
+  if(pct !== loadProg.lastShown){
+    loadProg.lastShown = pct;
+    document.getElementById("traceReadout").textContent = pct + "%";
+    var line = document.getElementById("syncLine");
+    if(line && typeof auth !== "undefined" && auth.connecting)
+      line.textContent = "Loading grades\u2026 " + pct + "%";
+    var cb = document.getElementById("connectBtn");
+    if(cb && cb.disabled) cb.textContent = "Connecting\u2026 " + pct + "%";
+    var rb = document.getElementById("refreshBtn");
+    if(rb && rb.disabled) rb.textContent = "Refreshing\u2026 " + pct + "%";
+    document.querySelectorAll("[data-load-pct]").forEach(function(el){
+      el.textContent = pct + "%";
+    });
+  }
+  document.querySelectorAll("[data-load-bar]").forEach(function(el){
+    el.style.setProperty("--w", Math.min(100, loadProg.display) + "%");
+  });
+  document.querySelectorAll("[data-load-count]").forEach(function(el){
+    el.textContent = loadProg.done + " of " + loadProg.total + " requests";
+  });
+  trace.current = loadProg.display;
+  if(!isDesktop()) drawTrace(loadProg.display);
+}
+function animateLoadProg(){
+  if(loadProg.raf) return;
+  var last = null;
+  function step(ts){
+    loadProg.raf = null;
+    if(!last) last = ts;
+    var dt = Math.min(.05, (ts - last) / 1000); last = ts;
+    if(REDUCED){
+      loadProg.display = loadProg.target;
+    } else {
+      /* calm approach between requests; quicker catch-up to 100%
+         once everything is actually in, so it never crawls */
+      var rate = loadProg.target >= 100 ? 14 : 7;
+      loadProg.display += (loadProg.target - loadProg.display) *
+        (1 - Math.exp(-dt * rate));
+      if(Math.abs(loadProg.target - loadProg.display) < .6)
+        loadProg.display = loadProg.target;
+    }
+    updateLoadDom();
+    if(loadProg.display < loadProg.target){
+      loadProg.raf = requestAnimationFrame(step);
+    } else if(loadProg.target >= 100 && loadProg.onDone){
+      var cb = loadProg.onDone; loadProg.onDone = null;
+      /* hold 100% for a beat so it is actually seen; the grades
+         themselves are already on screen by now */
+      setTimeout(function(){ loadProg.active = false; cb(); }, REDUCED ? 60 : 240);
+    }
+  }
+  loadProg.raf = requestAnimationFrame(step);
+}
+function beginLoadProgress(){
+  if(loadProg.raf) cancelAnimationFrame(loadProg.raf);
+  loadProg.done = 0; loadProg.total = 1;
+  loadProg.display = 0; loadProg.target = 0;
+  loadProg.raf = null; loadProg.active = true;
+  loadProg.onDone = null; loadProg.lastShown = -1;
+  updateLoadDom();
+  pulseTrace(1400);
+}
+function setLoadTotal(n){
+  loadProg.total = Math.max(1, n);
+  loadProg.target = Math.max(loadProg.target, loadPctTarget());
+  animateLoadProg();
+}
+function incLoadProgress(){
+  loadProg.done = Math.min(loadProg.total, loadProg.done + 1);
+  loadProg.target = Math.max(loadProg.target, loadPctTarget());
+  animateLoadProg();
+}
+function finishLoadProgress(){
+  return new Promise(function(resolve){
+    loadProg.done = loadProg.total;
+    loadProg.target = 100;
+    loadProg.onDone = resolve;
+    animateLoadProg();
+  });
+}
+function startTraceLoading(){ beginLoadProgress(); }
+function stopTraceLoading(){
+  if(loadProg.raf) cancelAnimationFrame(loadProg.raf);
+  loadProg.raf = null; loadProg.active = false; loadProg.onDone = null;
+}
 function traceForView(){
   if(!auth.signedIn) return null; /* gentle idle trace before sign-in */
   if(state.view==="whatif" && state.whatifCourseId && courseById(state.whatifCourseId)){
@@ -806,12 +997,15 @@ function traceForView(){
 /* ---------- theme / settings apply ---------- */
 var mq = window.matchMedia("(prefers-color-scheme: dark)");
 function applySettings(){
-  var dark = settings.theme==="dark" || (settings.theme==="system" && mq.matches);
+  var dark = settings.theme==="dark" ||
+    ((settings.theme==="system" || settings.theme==="auto") && mq.matches);
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
   document.documentElement.style.setProperty("--loader", settings.color);
   storeSet("cg-settings", settings);
 }
-if(mq.addEventListener) mq.addEventListener("change", applySettings);
+if(mq.addEventListener) mq.addEventListener("change", function(){
+  if(settings.theme==="system" || settings.theme==="auto") applySettings();
+});
 </script>
 
 <script>
@@ -851,6 +1045,19 @@ function catBars(calc, limit){
   }).join("") + '</div>';
 }
 
+/* Overall loading banner: real % + bar + request count, visible on
+   desktop and phone the whole time loading is under 100%. */
+function loadBannerHtml(){
+  if(!auth.connecting) return "";
+  var pct = Math.floor(loadProg.display);
+  return '<section class="card loadBanner" role="status" aria-live="polite">' +
+    '<div class="loadBannerRow"><span class="t">Loading courses &amp; assignments</span>' +
+    '<span class="count" data-load-count>' + loadProg.done + ' of ' +
+      loadProg.total + ' requests</span>' +
+    '<span class="pct" data-load-pct>' + pct + '%</span></div>' +
+    '<div class="loadBar"><i data-load-bar style="--w:' +
+      Math.min(100, loadProg.display) + '%"></i></div></section>';
+}
 function renderCourses(){
   if(!DATA.courses.length){
     viewEl.innerHTML = '<section class="card empty">No active courses found on this account.</section>';
@@ -862,20 +1069,36 @@ function renderCourses(){
   var html = '<section class="card summary">' +
     '<div><div class="bigPct ' + gradeCls(avg) + '"' + '>' + fmtPct(avg) + '</div>' +
     '<div class="note">Average' + (anyWhatif() ? ' · includes what-if edits' : '') +
-      ' · ' + totalRemaining + ' ungraded</div></div>' +
+      ' · ' + totalRemaining + ' ungraded' +
+      (auth.connecting ? ' · loading <span data-load-pct>' +
+        Math.floor(loadProg.display) + '%</span>' : '') + '</div></div>' +
     '<span class="letterBadge">' + letter(avg) + '</span></section>';
+  html += loadBannerHtml();
   html += '<div class="courseGrid">' + DATA.courses.map(function(c){
     var calc = courseCalc(c);
     var pct = calc.wiCount>0 ? calc.projected : calc.current;
     var meta;
-    if(calc.current==null) meta = 'No graded work yet';
+    if(c._error && !c.assignments.length)
+      meta = "Couldn't load assignments · tap to retry";
+    else if(c._loading)
+      meta = calc.current==null ? 'Grade loading…' : letter(pct);
+    else if(calc.current==null) meta = 'No graded work yet';
     else meta = letter(pct) + ' · ' + calc.remaining.length + ' ungraded' +
       (calc.wiCount>0 ? ' · what-if ' + fmtPct(calc.current) + ' → ' + fmtPct(calc.projected) : '');
+    var loadHtml = "";
+    if(c._loading){
+      var partPct = Math.round(100 * (c._loadDone || 0) / 2);
+      loadHtml = '<div class="ccLoad"><div class="ccLoadRow"><span class="dot"></span>' +
+        '<span>Loading assignments…</span>' +
+        '<span class="ccLoadPct">' + partPct + '%</span></div>' +
+        '<div class="ccLoadBar"><i style="--w:' + partPct + '%"></i></div></div>';
+    }
     return '<button type="button" class="card courseCard" data-open-course="' + c.id + '">' +
       '<div class="ccTop"><div style="flex:1;min-width:0">' +
         '<div class="ccName">' + esc(cleanName(c.name)) + '</div>' +
         '<div class="ccMeta">' + esc(meta) + '</div></div>' +
       '<div class="ccPct"><div class="p ' + gradeCls(pct) + '"' + '>' + fmtPct(pct) + '</div></div></div>' +
+      loadHtml +
       '<div class="ccBar"><i class="' + barCls(pct) + '" style="--w:' +
         (pct==null?0:Math.min(100,pct)) + '%"></i></div></button>';
   }).join("") + '</div>';
@@ -918,6 +1141,7 @@ function renderDetail(){
   if(!course){ state.detailId = null; renderCourses(); return; }
   var calc = courseCalc(course);
   var html = '<button type="button" class="backBtn" data-back="1">‹ Courses</button>';
+  if(course._loading) html += loadBannerHtml();
   html += '<div class="detailGrid"><div class="detailSide">' +
     '<section class="card"><div class="ccName" style="font-size:19px">' +
     esc(cleanName(course.name)) + '</div>';
@@ -980,7 +1204,14 @@ function renderDetail(){
     '</select></div>';
   html += '<section class="card" style="padding:6px 20px">' +
     (list.length ? list.map(function(a){ return assignmentRow(a, course); }).join("")
-                 : '<div class="empty">No assignments match.</div>') + '</section></div></div>';
+      : course._loading
+        ? '<div class="empty">Loading assignments… <span data-load-pct>' +
+          Math.floor(loadProg.display) + '%</span></div>'
+      : course._error
+        ? '<div class="empty">Couldn\'t load assignments for this course.' +
+          '<button type="button" class="primaryBtn" style="margin-top:14px" ' +
+          'data-retry-course="' + course.id + '">Retry</button></div>'
+        : '<div class="empty">No assignments match.</div>') + '</section></div></div>';
   viewEl.innerHTML = html;
   var s = document.getElementById("aSearch");
   if(s && state.keepFocus){ s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
@@ -1185,9 +1416,9 @@ var SWATCHES = ["#E03C31","#E8590C","#1E9E5A","#2563EB","#7C3AED","#DB2777","#11
 function renderSettings(){
   var html = '<div class="setGrid"><div class="setCol"><h2 class="sec" style="margin-top:8px">Settings</h2><section class="card" style="padding:6px 20px">';
   html += '<div class="setRow"><div class="lab"><div class="t">Appearance</div>' +
-    '<div class="d">Light, dark, or follow your phone</div></div>' +
+    '<div class="d">Auto follows your device, live</div></div>' +
     '<div class="seg"><span class="segPill" aria-hidden="true"></span>' +
-    [["light","Light"],["dark","Dark"],["system","Auto"]].map(function(o){
+    [["system","Auto"],["light","Light"],["dark","Dark"]].map(function(o){
       return '<button type="button" data-theme-set="' + o[0] + '"' +
         (settings.theme===o[0]?' class="on"':'') + '>' + o[1] + '</button>';
     }).join("") + '</div></div>';
@@ -1217,13 +1448,14 @@ function renderSettings(){
   if(auth.signedIn){
     html += '<div class="setRow"><div class="lab"><div class="t">' +
       esc(auth.name || "Signed in") + '</div>' +
-      '<div class="d">' + esc(auth.domain) + ' · token kept ' +
+      '<div class="d">' + esc(auth.domain) +
+      (auth.route ? ' · connected ' + routeLabel() : '') + ' · token kept ' +
       (auth.remembered ? "on this device" : "for this tab session") + '</div>' +
       (auth.error ? '<div class="formError" role="alert">' + esc(auth.error) + '</div>' : '') +
       '</div>' +
       '<button type="button" class="pillBtn" id="refreshBtn"' +
         (auth.connecting ? " disabled" : "") + '>' +
-        (auth.connecting ? "Refreshing…" : "Refresh") + '</button>' +
+        (auth.connecting ? "Refreshing… " + Math.floor(loadProg.display) + "%" : "Refresh") + '</button>' +
       '<button type="button" class="pillBtn" id="signOutBtn" style="color:var(--bad)">Sign out</button></div>';
   } else {
     html += '<div class="setRow"><div class="lab"><div class="t">Sign in</div>' +
@@ -1239,9 +1471,18 @@ function renderSettings(){
   html += '' +
     '<div class="setRow"><div class="lab"><div class="t">How this updates</div>' +
     '<div class="d">' + (auth.signedIn
-      ? 'Your grades load live from Canvas when you sign in or tap Refresh. Your token stays in this browser and is sent only to ' + esc(auth.domain) + '.'
-      : 'Sign in with your own Canvas token to load your live grades. Nothing is stored on a server — your token stays in this browser.') +
+      ? 'Your grades load live from Canvas when you sign in or tap Refresh. Your token is sent to this site’s server endpoint, which forwards it to ' + esc(auth.domain) + ' and doesn’t store it.'
+      : 'Sign in with your own Canvas token to load your live grades. Your token is sent to this site’s server endpoint, which forwards it to Canvas and doesn’t store it.') +
     '</div></div></div>' +
+    '<div class="setRow proxyField"><div class="lab"><div class="t">Proxy URL (optional)</div>' +
+    '<div class="d">Fallback only, if this site’s built-in connection can’t reach Canvas.</div></div>' +
+    '<input type="text" id="proxyUrl" value="' + esc(getProxyUrl()) + '" ' +
+      'placeholder="https://canvas-proxy.yourname.workers.dev" autocapitalize="none" ' +
+      'autocorrect="off" spellcheck="false" inputmode="url" aria-label="Proxy URL (optional)">' +
+    '<div class="proxyMsg" id="proxyMsg" aria-live="polite">' +
+      (getProxyUrl() ? 'Saved on this device.'
+                     : 'Leave empty to use this site’s built-in connection.') +
+    '</div></div>' +
     '<div class="setRow"><div class="lab"><div class="t">What-if edits</div>' +
     '<div class="d">' + Object.keys(whatif).length + ' assignment edits saved on this device</div></div>' +
     '<button type="button" class="pillBtn" id="resetAllBtn" style="margin-left:0;color:var(--bad)">Reset all</button></div>' +
@@ -1250,13 +1491,212 @@ function renderSettings(){
 }
 
 /* ---------- sign-in: friends paste their own Canvas token ----------
-   The token is sent only to the Canvas domain the user enters, as an
-   Authorization header. It is kept in memory, plus sessionStorage for
-   this tab session — or localStorage only if they choose Remember.
-   It is never displayed, logged, or sent anywhere else. */
+   Same architecture as CanvasCalc: the browser never calls Canvas
+   directly first. It POSTs JSON {token, canvasUrl} to this site's own
+   server endpoints (POST /api/courses, then per course
+   POST /api/course/<id>/assignments and /groups); the server calls
+   Canvas with the token and returns compact JSON. Responses are
+   cached in memory for 60s, requests time out after 90s, and
+   signing out aborts anything in flight. If those endpoints aren't
+   deployed (a plain static copy), the same POSTs go to the
+   CanvasCalc server (usecanvascalc.com/api), which accepts
+   cross-origin calls; then the GET proxy route, a proxy URL from
+   Settings, and Canvas directly, in that order.
+   The token is kept in memory, plus sessionStorage for this tab
+   session — or localStorage only if they choose Remember, which is
+   what enables auto sign-in on the next visit. It is never
+   displayed or logged. */
 var auth = {signedIn:false, name:"", domain:"", userId:null,
-            connecting:false, error:"", remembered:false};
+            connecting:false, error:"", remembered:false, route:""};
 var authToken = "";
+var activeRoute = ""; /* "api" | "canvascalc" | "same" | "proxy" | "direct" */
+var CANVASCALC_API = "https://usecanvascalc.com";
+var connectSeq = 0;   /* bumped on sign-out / new connect; stale loads die */
+var activeControllers = [];
+var apiCache = {};    /* key -> {at, body, next}; 60s, memory only */
+var apiInflight = {}; /* key -> promise; duplicate calls share one request */
+var API_CACHE_MS = 60000;
+var API_TIMEOUT_MS = 45000;
+
+function cacheGet(key, force){
+  if(force) return null;
+  var hit = apiCache[key];
+  return (hit && Date.now() - hit.at < API_CACHE_MS) ? hit : null;
+}
+function cacheSet(key, value){
+  apiCache[key] = {at:Date.now(), body:value.body, next:value.next || null};
+}
+function abortActiveRequests(){
+  activeControllers.slice().forEach(function(c){
+    try{ c.abort(); }catch(e){}
+  });
+  activeControllers = [];
+}
+/* one fetch with the shared 90s timeout + sign-out abort wiring */
+function timedFetch(url, opts){
+  var ctl = null, timer = null, timedOut = false;
+  if(typeof AbortController !== "undefined"){
+    ctl = new AbortController();
+    opts = Object.assign({}, opts, {signal:ctl.signal});
+    activeControllers.push(ctl);
+    timer = setTimeout(function(){ timedOut = true; ctl.abort(); }, API_TIMEOUT_MS);
+  }
+  function done(){
+    if(timer) clearTimeout(timer);
+    if(ctl){
+      var i = activeControllers.indexOf(ctl);
+      if(i >= 0) activeControllers.splice(i, 1);
+    }
+  }
+  return fetch(url, opts).then(function(res){
+    done();
+    return res;
+  }, function(err){
+    done();
+    if(timedOut){
+      var e = new Error("Canvas took too long to answer. Check your connection and try again.");
+      e.timeout = true; e.routeFailed = true;
+      throw e;
+    }
+    if(err && err.name === "AbortError"){
+      var a = new Error("aborted");
+      a.aborted = true;
+      throw a;
+    }
+    throw err;
+  });
+}
+function routeFailedError(status){
+  var e = new Error("route failed");
+  e.routeFailed = true; e.status = status;
+  return e;
+}
+function deniedError(status){
+  var e = new Error("Canvas denied access. Check your school address and access token.");
+  e.status = status; e.definitive = true;
+  return e;
+}
+/* POST {token, canvasUrl} to an /api endpoint. base "" is this
+   site's own server; CANVASCALC_API is the CanvasCalc server. */
+function apiPost(base, path, domain, token, force){
+  var route = base ? "canvascalc" : "api";
+  var key = "POST " + base + path + " " + domain + " " + token;
+  var hit = cacheGet(key, force);
+  if(hit) return Promise.resolve({body:hit.body, next:hit.next, route:route});
+  if(apiInflight[key]) return apiInflight[key];
+  var req = timedFetch(base + path, {
+    method:"POST",
+    headers:{"Content-Type":"application/json", Accept:"application/json"},
+    body:JSON.stringify({token:token, canvasUrl:"https://" + domain})
+  }).then(function(res){
+    return res.text().then(function(text){
+      var body = null, parsed = false;
+      try{ body = JSON.parse(text); parsed = true; }catch(e){}
+      if(res.status === 401 || res.status === 403) throw deniedError(res.status);
+      if(res.ok && parsed && body && typeof body === "object"){
+        var out = {body:body, next:null, route:route};
+        cacheSet(key, out);
+        return out;
+      }
+      /* endpoint missing / static-host fallback / server hiccup:
+         not a verdict on the token — let the fallbacks try */
+      throw routeFailedError(res.status);
+    });
+  }, function(err){
+    if(err && (err.definitive || err.aborted)) throw err;
+    throw routeFailedError(0);
+  });
+  apiInflight[key] = req;
+  req.then(function(){ if(apiInflight[key] === req) delete apiInflight[key]; },
+           function(){ if(apiInflight[key] === req) delete apiInflight[key]; });
+  return req;
+}
+var ownApiState = "";      /* "" unknown | "yes" deployed | "no" static copy */
+var ownApiProbe = null;    /* resolves once the health check settles */
+function warmUpServer(){
+  /* Wake the server endpoint immediately on page load, so sign-in is
+     fast. If this site has no server deployed (static copy), remember
+     that and wake CanvasCalc's server instead — sign-in then goes
+     straight there with no wasted round-trip. */
+  if(ownApiProbe) return ownApiProbe;
+  var opts = {headers:{Accept:"application/json"}};
+  function pingCanvasCalc(){
+    try{ fetch(CANVASCALC_API + "/api/health", opts).catch(function(){}); }
+    catch(e){}
+  }
+  if(typeof location === "undefined" || !/^https?:$/.test(location.protocol)){
+    ownApiState = "no";
+    pingCanvasCalc();
+    ownApiProbe = Promise.resolve();
+    return ownApiProbe;
+  }
+  try{
+    ownApiProbe = fetch("/api/health", opts).then(function(res){
+      var ct = (res.headers.get("content-type") || "").toLowerCase();
+      ownApiState = (res.ok && ct.indexOf("text/html") === -1) ? "yes" : "no";
+      if(ownApiState === "no") pingCanvasCalc();
+    }).catch(function(){
+      ownApiState = "no";
+      pingCanvasCalc();
+    });
+  }catch(e){
+    ownApiState = "no";
+    pingCanvasCalc();
+    ownApiProbe = Promise.resolve();
+  }
+  return ownApiProbe;
+}
+
+function normalizeProxyUrl(raw){
+  var s = String(raw || "").trim();
+  if(!s) return "";
+  if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = "https://" + s;
+  var u;
+  try{ u = new URL(s); }catch(e){ return null; }
+  var local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+  if(u.protocol !== "https:" && !(local && u.protocol === "http:")) return null;
+  if(u.username || u.password || u.search || u.hash) return null;
+  if(!local && u.hostname.indexOf(".") === -1) return null;
+  return u.origin + u.pathname.replace(/\/+$/, "");
+}
+function getProxyUrl(){
+  try{
+    var v = normalizeProxyUrl(localStorage.getItem("cg-proxy-url") || "");
+    return v || "";
+  }catch(e){ return ""; }
+}
+function saveProxyInput(final){
+  var el = document.getElementById("proxyUrl");
+  if(!el) return;
+  var msg = document.getElementById("proxyMsg");
+  function say(t, bad){
+    if(msg){ msg.textContent = t; msg.className = "proxyMsg" + (bad ? " bad" : ""); }
+  }
+  var raw = el.value.trim();
+  if(!raw){
+    try{ localStorage.removeItem("cg-proxy-url"); }catch(e){}
+    activeRoute = "";
+    say("Cleared. This site’s built-in connection will be tried first.");
+    return;
+  }
+  var norm = normalizeProxyUrl(raw);
+  if(!norm){
+    if(final) say("That doesn’t look like a proxy URL. Use https://… — nothing was saved.", true);
+    return;
+  }
+  try{ localStorage.setItem("cg-proxy-url", norm); }catch(e){}
+  activeRoute = ""; /* retest the routes on the next connect */
+  if(final) el.value = norm;
+  say("Saved on this device. It will be used next time you sign in or refresh.");
+}
+function routeLabel(){
+  if(auth.route === "api") return "through this site’s server";
+  if(auth.route === "canvascalc") return "through the CanvasCalc server";
+  if(auth.route === "same") return "through this site’s proxy";
+  if(auth.route === "proxy") return "through your proxy";
+  if(auth.route === "direct") return "directly";
+  return "";
+}
 
 function authStoreRead(){
   try{
@@ -1287,71 +1727,364 @@ function normalizeDomain(raw){
 }
 function canvasError(status){
   if(status === 401 || status === 403)
-    return "Canvas rejected that token (" + status + "). It may be expired, " +
-      "deleted, or copied incompletely — create a new access token in Canvas " +
-      "and paste the whole thing.";
+    return "Canvas denied access. Check your school address and access token.";
   if(status === 404)
     return "That domain didn't answer like a Canvas site (404). Check the " +
       "domain — for CUHSD it's cuhsd.instructure.com.";
   return "Canvas returned an error (" + status + "). Wait a moment and try again.";
 }
-function canvasFetch(domain, token, url){
-  return fetch(url, {headers:{Authorization:"Bearer " + token, Accept:"application/json"}})
-    .then(function(res){
-      if(!res.ok){
+function apiPathOf(pathOrUrl){
+  /* Accepts "/api/v1/...", an absolute Canvas URL from a Link header, or a
+     proxy-form URL, and returns the canonical "/api/v1/..." path so the
+     next page can be rebuilt on whichever route is working. */
+  var s = String(pathOrUrl || "");
+  var i = s.indexOf("/api/v1/");
+  if(i >= 0) return s.slice(i);
+  return s.charAt(0) === "/" ? s : "/" + s;
+}
+function canvasRoutes(domain, apiPath){
+  var routes = [];
+  if(typeof location !== "undefined" && /^https?:$/.test(location.protocol))
+    routes.push({kind:"same", url:"/api/canvas/" + domain + apiPath});
+  var proxy = getProxyUrl();
+  if(proxy) routes.push({kind:"proxy", url:proxy + "/" + domain + apiPath});
+  routes.push({kind:"direct", url:"https://" + domain + apiPath});
+  if(activeRoute){
+    routes.sort(function(a, b){
+      return (a.kind === activeRoute ? -1 : 0) - (b.kind === activeRoute ? -1 : 0);
+    });
+  }
+  return routes;
+}
+function unreachableError(){
+  return new Error(getProxyUrl()
+    ? "Couldn’t reach Canvas, even through your proxy. Check the proxy URL " +
+      "in Settings — your token may still be fine."
+    : "Couldn’t reach Canvas through this site’s server or the CanvasCalc " +
+      "server. Check your connection and try again — your token may still " +
+      "be fine.");
+}
+function fetchRoute(route, token, force){
+  var key = "GET " + route.url + " " + token;
+  var hit = cacheGet(key, force);
+  if(hit) return Promise.resolve({body:hit.body, next:hit.next, route:route.kind});
+  if(apiInflight[key]) return apiInflight[key];
+  var req = timedFetch(route.url, {
+    headers:{Authorization:"Bearer " + token, Accept:"application/json"}
+  }).then(function(res){
+    return res.text().then(function(text){
+      var body = null, parsed = false;
+      try{ body = JSON.parse(text); parsed = true; }catch(e){}
+      if(res.status === 401 || res.status === 403) throw deniedError(res.status);
+      if(res.ok && parsed && body && typeof body === "object"){
+        var next = null, m;
+        var link = res.headers.get("Link") || "";
+        var re = /<([^>]+)>\s*;\s*rel="next"/g;
+        while((m = re.exec(link)) !== null) next = apiPathOf(m[1]);
+        var out = {body:body, next:next, route:route.kind};
+        cacheSet(key, out);
+        return out;
+      }
+      /* A Canvas-shaped JSON error (errors/status) is a real answer from
+         Canvas — bad token, wrong domain — so don't try other routes.
+         Anything else (a static host's 404 page, an HTML fallback, a
+         proxy error page) just means this route isn't usable. */
+      if(!res.ok && parsed && body &&
+         (Array.isArray(body.errors) || body.status)){
         var e = new Error(canvasError(res.status));
-        e.status = res.status;
+        e.status = res.status; e.definitive = true;
         throw e;
       }
-      var next = null;
-      (res.headers.get("Link") || "").split(",").forEach(function(part){
-        var m = part.match(/<([^>]+)>\s*;\s*rel="next"/);
-        if(m) next = m[1];
-      });
-      return res.json().then(function(body){ return {body:body, next:next}; });
-    }, function(){
-      throw new Error("Couldn't reach Canvas from this browser. Check the domain " +
-        "and your connection, then try again. Some schools block other websites " +
-        "from calling their Canvas API (CORS) — if that's happening here, your " +
-        "token may still be fine; this page just can't use it.");
+      throw routeFailedError(res.status);
     });
+  }, function(err){
+    if(err && (err.definitive || err.aborted)) throw err;
+    throw routeFailedError(0);
+  });
+  apiInflight[key] = req;
+  req.then(function(){ if(apiInflight[key] === req) delete apiInflight[key]; },
+           function(){ if(apiInflight[key] === req) delete apiInflight[key]; });
+  return req;
 }
-function canvasFetchAll(domain, token, path){
-  var out = [], url = "https://" + domain + path, pages = 0;
+function canvasFetch(domain, token, pathOrUrl, force){
+  var routes = canvasRoutes(domain, apiPathOf(pathOrUrl));
+  function attempt(i){
+    if(i >= routes.length) throw unreachableError();
+    return fetchRoute(routes[i], token, force).then(function(r){
+      activeRoute = r.route;
+      return r;
+    }, function(err){
+      if(err && (err.definitive || err.aborted)) throw err;
+      if(activeRoute === routes[i].kind) activeRoute = "";
+      return attempt(i + 1);
+    });
+  }
+  return attempt(0);
+}
+function canvasFetchAll(domain, token, path, force){
+  var out = [], nextPath = path, pages = 0;
   function step(){
-    return canvasFetch(domain, token, url).then(function(r){
+    return canvasFetch(domain, token, nextPath, force).then(function(r){
       if(Array.isArray(r.body)) out = out.concat(r.body);
       pages++;
-      if(r.next && pages < 25){ url = r.next; return step(); }
+      if(r.next && pages < 25){ nextPath = r.next; return step(); }
       return out;
     });
   }
   return step();
 }
-function normalizeCourse(c, groups, assignments){
+function numOrNull(v){
+  if(v == null || v === "") return null;
+  var n = Number(v);
+  return isNaN(n) ? null : n;
+}
+function idNum(v){
+  var n = Number(v);
+  return (v != null && v !== "" && !isNaN(n)) ? n : v;
+}
+/* Accept BOTH assignment shapes:
+   - CanvasCalc rows: {score, excused, assignment:{id, name,
+     points_possible, assignment_group_id, due_at,
+     omit_from_final_grade, grading_type, ...}}
+   - raw Canvas (own worker / direct): {id, name, points_possible,
+     ..., submission:{score, excused, workflow_state, missing}} */
+function normalizeAssignment(a){
+  var asn = (a && a.assignment) || a || {};
+  var sub = asn.submission || (a && a.submission) || {};
+  var score = (a && a.score != null) ? a.score : sub.score;
   return {
-    id:c.id,
-    name:c.name || "Untitled course",
-    assignment_groups:(groups || []).map(function(g){
-      return {id:g.id, name:g.name, group_weight:g.group_weight || 0};
-    }),
-    assignments:(assignments || []).map(function(a){
-      var sub = a.submission || {};
-      return {
-        id:a.id, name:a.name, due_at:a.due_at || null,
-        points_possible:a.points_possible,
-        assignment_group_id:a.assignment_group_id,
-        omit_from_final_grade:!!a.omit_from_final_grade,
-        submission:{
-          workflow_state:sub.workflow_state || null,
-          score:(sub.score == null ? null : sub.score),
-          missing:!!sub.missing, excused:!!sub.excused, late:!!sub.late
-        }
-      };
-    })
+    id:idNum(asn.id),
+    name:asn.name || "Untitled assignment",
+    due_at:asn.due_at || null,
+    points_possible:numOrNull(asn.points_possible),
+    assignment_group_id:idNum(asn.assignment_group_id),
+    omit_from_final_grade:!!asn.omit_from_final_grade,
+    grading_type:asn.grading_type || null,
+    submission:{
+      workflow_state:(a && a.workflow_state) || sub.workflow_state || null,
+      score:numOrNull(score),
+      missing:!!((a && a.missing) || sub.missing),
+      excused:!!((a && a.excused != null) ? a.excused : sub.excused),
+      late:!!((a && a.late) || sub.late)
+    }
   };
 }
-function connectCanvas(domainRaw, token, remember, stay){
+function normalizeCourse(c, groups, assignments){
+  var enr = (c.enrollments && c.enrollments[0]) || {};
+  return {
+    id:idNum(c.id),
+    name:c.name || c.course_code || "Untitled course",
+    /* CanvasCalc sends the course grade with the list; raw Canvas
+       sends it on the enrollment. Either way cards show a real
+       percentage the moment the course list lands. */
+    current_score:numOrNull(c.current_score != null ? c.current_score
+      : (enr.computed_current_score != null ? enr.computed_current_score
+         : enr.current_score)),
+    current_grade:c.current_grade || enr.computed_current_grade || null,
+    assignment_groups:(groups || []).map(function(g){
+      return {id:idNum(g.id), name:g.name || "Category",
+        group_weight:numOrNull(g.group_weight != null ? g.group_weight : g.weight) || 0,
+        rules:g.rules || null};
+    }),
+    assignments:(assignments || []).map(normalizeAssignment),
+    _loading:false, _error:false, _loadDone:2, _v:Date.now() + Math.random()
+  };
+}
+function skeletonCourse(c, old){
+  var sk = normalizeCourse(c, old ? old.assignment_groups : [],
+                              old ? old.assignments : []);
+  /* normalizeCourse already normalized old rows once; keep them as-is
+     on refresh so cards don't flicker empty while reloading */
+  if(old){ sk.assignment_groups = old.assignment_groups; sk.assignments = old.assignments; }
+  sk._loading = true;
+  sk._loadDone = 0; /* 0 of 2 parts in: assignments, then groups */
+  return sk;
+}
+function usableCourses(courses){
+  return (Array.isArray(courses) ? courses : []).filter(function(c){
+    return c && (c.name || c.course_code) && !c.access_restricted_by_date &&
+      c.workflow_state !== "deleted";
+  });
+}
+function asArray(body, key){
+  if(Array.isArray(body)) return body;
+  if(body && Array.isArray(body[key])) return body[key];
+  if(body && Array.isArray(body.data)) return body.data;
+  if(body && Array.isArray(body.results)) return body.results;
+  return [];
+}
+/* settle one request: count it toward loading progress either way */
+function settleCounted(promise){
+  return promise.then(function(v){
+    incLoadProgress();
+    return {ok:true, value:v};
+  }, function(err){
+    incLoadProgress();
+    return {ok:false, err:err};
+  });
+}
+var lastLoadCtx = null; /* how to retry one course: {kind, base, domain, token} */
+/* Load one course's assignments + groups in parallel. A failure
+   marks just this course for retry — it never blocks the others. */
+function loadCourseParts(c, fetchAssignments, fetchGroups, hooks){
+  var partDone = 0;
+  function counted(promise){
+    return settleCounted(promise).then(function(r){
+      partDone++;
+      if(hooks && hooks.onPart) hooks.onPart(c.id, partDone);
+      return r;
+    });
+  }
+  return Promise.all([
+    counted(fetchAssignments()),
+    counted(fetchGroups())
+  ]).then(function(parts){
+    var aRes = parts[0], gRes = parts[1];
+    if((aRes.err && aRes.err.aborted) || (gRes.err && gRes.err.aborted))
+      throw (aRes.err && aRes.err.aborted) ? aRes.err : gRes.err;
+    var course = normalizeCourse(c,
+      gRes.ok ? gRes.value : [],
+      aRes.ok ? aRes.value : []);
+    course._loading = false;
+    course._error = !aRes.ok;
+    if(hooks && hooks.onCourse) hooks.onCourse(course);
+    return course;
+  });
+}
+/* primary path: POST {token, canvasUrl} to an /api server —
+   base "" for this site's own, CANVASCALC_API for CanvasCalc's.
+   Progressive: hooks.onCourses fires the moment the course list
+   returns (cards render with current_score), then every course's
+   assignments+groups load in parallel and land one by one. */
+function loadViaApi(base, domain, token, force, hooks){
+  return apiPost(base, "/api/courses", domain, token, force).then(function(r){
+    var profile = (r.body && (r.body.user || r.body.profile)) || null;
+    var courses = usableCourses(asArray(r.body, "courses"));
+    lastLoadCtx = {kind:"api", base:base, domain:domain, token:token};
+    setLoadTotal(1 + 2 * courses.length);
+    incLoadProgress();
+    if(hooks && hooks.onCourses)
+      hooks.onCourses(profile, courses, r.route);
+    return Promise.all(courses.map(function(c){
+      return loadCourseParts(c,
+        function(){
+          return apiPost(base, "/api/course/" + c.id + "/assignments",
+            domain, token, force)
+            .then(function(x){ return asArray(x.body, "assignments"); });
+        },
+        function(){
+          return apiPost(base, "/api/course/" + c.id + "/groups",
+            domain, token, force)
+            .then(function(x){ return asArray(x.body, "groups"); });
+        }, hooks);
+    })).then(function(normalized){
+      return {profile:profile, courses:normalized, route:r.route};
+    });
+  });
+}
+/* fallback path: GET proxy route, then Settings proxy, then direct */
+function loadViaGet(domain, token, force, hooks){
+  var profile = null;
+  return canvasFetch(domain, token, "/api/v1/users/self", force)
+    .then(function(r){
+      profile = r.body;
+      return canvasFetchAll(domain, token,
+        "/api/v1/courses?enrollment_state=active&per_page=100", force);
+    })
+    .then(function(courses){
+      var usable = usableCourses(courses);
+      lastLoadCtx = {kind:"get", base:"", domain:domain, token:token};
+      setLoadTotal(1 + 2 * usable.length);
+      incLoadProgress();
+      if(hooks && hooks.onCourses)
+        hooks.onCourses(profile, usable, activeRoute);
+      return Promise.all(usable.map(function(c){
+        return loadCourseParts(c,
+          function(){
+            return canvasFetchAll(domain, token,
+              "/api/v1/courses/" + c.id +
+              "/assignments?per_page=100&include[]=submission", force);
+          },
+          function(){
+            return canvasFetchAll(domain, token,
+              "/api/v1/courses/" + c.id + "/assignment_groups?per_page=100", force);
+          }, hooks);
+      }));
+    })
+    .then(function(normalized){
+      return {profile:profile, courses:normalized, route:activeRoute};
+    });
+}
+/* retry a single course that failed, without reloading everything */
+function retryCourse(courseId){
+  var course = courseById(courseId);
+  if(!course || auth.connecting || !lastLoadCtx) return;
+  var ctx = lastLoadCtx;
+  var seq = connectSeq;
+  course._loading = true; course._error = false; course._loadDone = 0; course._v++;
+  auth.connecting = true; auth.error = "";
+  beginLoadProgress();
+  setLoadTotal(2);
+  updateHeader();
+  scheduleRender();
+  var raw = {id:course.id, name:course.name,
+             current_score:course.current_score,
+             current_grade:course.current_grade};
+  var fetchA, fetchG;
+  if(ctx.kind === "api"){
+    fetchA = function(){
+      return apiPost(ctx.base, "/api/course/" + course.id + "/assignments",
+        ctx.domain, ctx.token, true)
+        .then(function(x){ return asArray(x.body, "assignments"); });
+    };
+    fetchG = function(){
+      return apiPost(ctx.base, "/api/course/" + course.id + "/groups",
+        ctx.domain, ctx.token, true)
+        .then(function(x){ return asArray(x.body, "groups"); });
+    };
+  } else {
+    fetchA = function(){
+      return canvasFetchAll(ctx.domain, ctx.token,
+        "/api/v1/courses/" + course.id +
+        "/assignments?per_page=100&include[]=submission", true);
+    };
+    fetchG = function(){
+      return canvasFetchAll(ctx.domain, ctx.token,
+        "/api/v1/courses/" + course.id + "/assignment_groups?per_page=100", true);
+    };
+  }
+  loadCourseParts(raw, fetchA, fetchG, {
+    onPart:function(courseId, done){
+      if(seq !== connectSeq) return;
+      course._loadDone = done;
+      scheduleRender();
+    },
+    onCourse:function(updated){
+      if(seq !== connectSeq) return;
+      replaceCourse(updated);
+      scheduleRender();
+    }
+  }).then(function(){
+    return finishLoadProgress();
+  }).then(function(){
+    if(seq !== connectSeq) return;
+    auth.connecting = false;
+    updateHeader(); renderWidget(); render();
+  }).catch(function(err){
+    if(seq !== connectSeq || (err && err.aborted)) return;
+    stopTraceLoading();
+    auth.connecting = false;
+    course._loading = false; course._error = true;
+    updateHeader(); render();
+  });
+}
+function replaceCourse(updated){
+  for(var i = 0; i < DATA.courses.length; i++){
+    if(DATA.courses[i].id === updated.id){ DATA.courses[i] = updated; return; }
+  }
+  DATA.courses.push(updated);
+}
+function connectCanvas(domainRaw, token, remember, stay, force){
   var domain = normalizeDomain(domainRaw);
   if(!domain){
     auth.error = "Enter your school's Canvas domain, like cuhsd.instructure.com.";
@@ -1363,66 +2096,121 @@ function connectCanvas(domainRaw, token, remember, stay){
     render();
     return Promise.resolve(false);
   }
+  var seq = ++connectSeq;
+  abortActiveRequests(); /* a new connect supersedes any in-flight one */
+  apiInflight = {};
   auth.connecting = true;
   auth.error = "";
   auth.domain = domain; /* keep the typed domain if connecting fails */
+  activeRoute = ""; /* retest /api, proxy routes, then direct */
+  startTraceLoading(); /* real percentage from here on, starting at 0% */
   render();
-  pulseTrace(1400);
-  var profile = null;
-  return canvasFetch(domain, token, "https://" + domain + "/api/v1/users/self")
-    .then(function(r){
-      profile = r.body;
-      return canvasFetchAll(domain, token,
-        "/api/v1/courses?enrollment_state=active&per_page=100");
-    })
-    .then(function(courses){
-      courses = courses.filter(function(c){
-        return c && c.name && !c.access_restricted_by_date &&
-          c.workflow_state !== "deleted";
-      });
-      return Promise.all(courses.map(function(c){
-        return Promise.all([
-          canvasFetchAll(domain, token,
-            "/api/v1/courses/" + c.id + "/assignment_groups?per_page=100")
-            .catch(function(){ return []; }),
-          canvasFetchAll(domain, token,
-            "/api/v1/courses/" + c.id +
-            "/assignments?per_page=100&include[]=submission")
-            .catch(function(){ return []; })
-        ]).then(function(parts){
-          return normalizeCourse(c, parts[0], parts[1]);
-        });
-      }));
-    })
-    .then(function(normalized){
-      DATA = {generated_at:new Date().toISOString(), host:domain, courses:normalized};
+  updateHeader();
+  var entered = false;
+  var hooks = {
+    /* course list is back: enter the app right away with real
+       percentages on the cards; assignments fill in behind them */
+    onCourses:function(profile, rawCourses, route){
+      if(seq !== connectSeq) return;
+      var oldById = {};
+      DATA.courses.forEach(function(c){ oldById[c.id] = c; });
+      DATA = {generated_at:new Date().toISOString(), host:domain,
+        courses:rawCourses.map(function(c){
+          return skeletonCourse(c, oldById[idNum(c.id)]);
+        })};
       SYNCED = new Date();
       auth.signedIn = true;
       auth.name = (profile && (profile.name || profile.short_name)) || "";
       auth.domain = domain;
       auth.userId = profile ? profile.id : null;
       auth.remembered = !!remember;
-      auth.connecting = false;
-      auth.error = "";
+      auth.route = route || activeRoute;
+      activeRoute = auth.route;
       authToken = token;
       authStoreWrite(domain, token, remember);
       loadWhatifScope(domain.replace(/[^a-z0-9]+/g, "-") + "-" + (auth.userId || "me"));
-      state.detailId = null;
-      state.whatifCourseId = null;
-      state.search = "";
+      if(!entered){
+        entered = true;
+        state.detailId = null;
+        state.whatifCourseId = null;
+        state.search = "";
+        if(!stay || state.view === "signin"){
+          pendingAnim = {dir:1};
+          state.view = "courses";
+          window.scrollTo(0, 0);
+        }
+      }
       updateHeader();
       renderWidget();
-      if(stay && state.view !== "signin"){
+      render();
+    },
+    onCourse:function(course){
+      if(seq !== connectSeq) return;
+      replaceCourse(course);
+      scheduleRender(); /* batched: one repaint per frame at most */
+    },
+    onPart:function(courseId, done){
+      if(seq !== connectSeq) return;
+      var c = courseById(courseId);
+      if(c && c._loading){ c._loadDone = done; scheduleRender(); }
+    }
+  };
+  function startLoad(){
+    if(seq !== connectSeq) return Promise.reject(
+      Object.assign(new Error("aborted"), {aborted:true}));
+    var canUseOwnApi = typeof location !== "undefined" &&
+      /^https?:$/.test(location.protocol);
+    /* This site's server first when it exists; the health probe at
+       page load tells us if it doesn't, so a static copy goes
+       straight to the CanvasCalc server with no wasted round-trip.
+       Only a route failure (never a 401 verdict on the token)
+       falls through to the next server, then the GET fallbacks. */
+    var load;
+    if(canUseOwnApi && ownApiState !== "no"){
+      load = loadViaApi("", domain, token, force, hooks).catch(function(err){
+        if(err && (err.definitive || err.aborted)) throw err;
+        ownApiState = "no";
+        return loadViaApi(CANVASCALC_API, domain, token, force, hooks);
+      });
+    } else {
+      load = loadViaApi(CANVASCALC_API, domain, token, force, hooks);
+    }
+    return load.catch(function(err){
+      if(err && (err.definitive || err.aborted)) throw err;
+      return loadViaGet(domain, token, force, hooks);
+    });
+  }
+  /* if the health probe is still in flight (auto sign-in right at
+     page load), give it a brief chance to save a wasted POST */
+  var loadPromise;
+  if(ownApiState === "" && ownApiProbe){
+    loadPromise = Promise.race([
+      ownApiProbe,
+      new Promise(function(res){ setTimeout(res, 500); })
+    ]).then(startLoad);
+  } else {
+    loadPromise = startLoad();
+  }
+  return loadPromise
+    .then(function(result){
+      if(seq !== connectSeq) return false; /* signed out mid-load */
+      DATA = {generated_at:new Date().toISOString(), host:domain, courses:result.courses};
+      SYNCED = new Date();
+      auth.route = result.route || auth.route;
+      activeRoute = auth.route;
+      return finishLoadProgress().then(function(){
+        if(seq !== connectSeq) return false;
+        auth.connecting = false;
+        auth.error = "";
+        updateHeader();
+        renderWidget();
         render();
-      } else {
-        pendingAnim = {dir:1};
-        state.view = "courses";
-        window.scrollTo(0, 0);
-        render();
-      }
-      return true;
+        return true;
+      });
     })
     .catch(function(err){
+      if(seq !== connectSeq || (err && err.aborted)) return false;
+      stopTraceLoading();
       auth.connecting = false;
       auth.error = (err && err.message) ? err.message
         : "Something went wrong signing in. Try again.";
@@ -1433,10 +2221,17 @@ function connectCanvas(domainRaw, token, remember, stay){
     });
 }
 function signOut(){
+  connectSeq++;            /* any in-flight load is now stale */
+  abortActiveRequests();   /* and its requests are cancelled */
+  stopTraceLoading();
+  apiCache = {};
+  apiInflight = {};
+  lastLoadCtx = null;
   authToken = "";
+  activeRoute = "";
   authStoreClear();
   auth = {signedIn:false, name:"", domain:"", userId:null,
-          connecting:false, error:"", remembered:false};
+          connecting:false, error:"", remembered:false, route:""};
   DATA = {generated_at:null, host:"", courses:[]};
   SYNCED = new Date();
   whatif = {}; hypo = {}; wiScope = "";
@@ -1454,7 +2249,10 @@ function signOut(){
 function updateHeader(){
   var line = document.getElementById("syncLine");
   var btn = document.getElementById("authBtn");
-  if(auth.signedIn){
+  if(auth.connecting){
+    line.textContent = "Loading grades… " + Math.floor(loadProg.display) + "%";
+    btn.textContent = auth.signedIn ? "Sign out" : "Sign in";
+  } else if(auth.signedIn){
     line.textContent = (auth.name ? auth.name + " · " : "") + "synced " +
       SYNCED.toLocaleString("en-US", {month:"short", day:"numeric",
         hour:"numeric", minute:"2-digit"});
@@ -1467,10 +2265,11 @@ function updateHeader(){
 function renderSignin(){
   var html;
   if(auth.signedIn){
-    html = '<h2 class="sec" style="margin-top:8px">Your account</h2>' +
+    html = '<div class="signinWrap"><h2 class="sec" style="margin-top:8px">Your account</h2>' +
       '<section class="card signinCard">' +
       '<div class="ccName">' + esc(auth.name || "Signed in") + '</div>' +
       '<div class="note" style="margin-top:4px">' + esc(auth.domain) +
+        (auth.route ? ' · connected ' + routeLabel() : '') +
         ' · last synced ' + SYNCED.toLocaleString("en-US",
           {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"}) +
         '<br>Your token is kept ' +
@@ -1479,20 +2278,22 @@ function renderSignin(){
       (auth.error ? '<div class="formError" role="alert">' + esc(auth.error) + '</div>' : '') +
       '<button type="button" class="primaryBtn" id="refreshBtn" style="margin-top:18px"' +
         (auth.connecting ? " disabled" : "") + '>' +
-        (auth.connecting ? "Refreshing…" : "Refresh from Canvas") + '</button>' +
+        (auth.connecting ? "Refreshing… " + Math.floor(loadProg.display) + "%" : "Refresh from Canvas") + '</button>' +
+      (auth.connecting ? '<div style="margin-top:14px">' + loadBannerHtml() + '</div>' : '') +
       '<button type="button" class="ghostBtn" id="signOutBtn" style="margin-top:10px">Sign out</button>' +
       '<p class="note" style="margin:16px 0 0">Signing out removes your token from ' +
         'this browser and clears your grades from this page.</p>' +
-      '</section>';
+      '</section></div>';
     viewEl.innerHTML = html;
     return;
   }
-  html = '<h2 class="sec" style="margin-top:8px">Sign in with your Canvas token</h2>' +
+  html = '<div class="signinWrap"><h2 class="sec" style="margin-top:8px">Sign in with your Canvas token</h2>' +
     '<section class="card signinCard">' +
     '<p class="note" style="margin:0">See your own courses, percentages, upcoming ' +
       'work, and what-if grades. You just need a Canvas access token — it takes ' +
       'about a minute to make one.</p>' +
-    (auth.error ? '<div class="formError" role="alert">' + esc(auth.error) + '</div>' : '') +
+    (auth.error ? '<div class="formError" role="alert">' + esc(auth.error) + '</div>' +
+      '<button type="button" class="howBtn" data-goto-settings="1">Add a proxy URL in Settings</button>' : '') +
     '<form id="signinForm" autocomplete="off">' +
       '<div class="field"><label for="siDomain">Canvas domain</label>' +
       '<input type="text" id="siDomain" value="' + esc(auth.domain || "cuhsd.instructure.com") + '" ' +
@@ -1506,13 +2307,17 @@ function renderSignin(){
       '<span class="d" style="display:block">Stores your token in this browser so you ' +
         'stay signed in next visit. Only on your own device — never a shared or ' +
         'school computer.</span></span></label>' +
-      '<button type="submit" class="primaryBtn" style="margin-top:20px"' +
+      '<button type="submit" class="primaryBtn" id="connectBtn" style="margin-top:20px"' +
         (auth.connecting ? " disabled" : "") + '>' +
-        (auth.connecting ? "Connecting…" : "Connect to Canvas") + '</button>' +
+        (auth.connecting ? "Connecting… " + Math.floor(loadProg.display) + "%"
+                         : "Connect to Canvas") + '</button>' +
     '</form>' +
-    '<p class="note" style="margin:18px 0 0">Your token stays in this browser and is ' +
-      'sent only to the Canvas domain above — never to anyone else or any other server. By ' +
-      'default it is kept only while this tab session lasts. Anyone who has your ' +
+    (auth.connecting ? '<div style="margin-top:14px">' + loadBannerHtml() + '</div>' : '') +
+    '<p class="note" style="margin:18px 0 0">Your token is sent to this site\'s ' +
+      'server, which forwards it to Canvas and doesn\'t store it. ' +
+      'If this site\'s own server isn\'t deployed, sign-in data is fetched ' +
+      'via the CanvasCalc server (usecanvascalc.com) instead. ' +
+      'By default it is kept only while this tab session lasts. Anyone who has your ' +
       'token can act as you in Canvas, so treat it like a password: don\'t share it, ' +
       'and delete it in Canvas if you ever paste it somewhere you don\'t trust.</p>' +
     '<h2 class="sec" style="margin:24px 0 2px">How to get a token</h2>' +
@@ -1522,7 +2327,7 @@ function renderSignin(){
       '<li>Name it anything (like “Grades”), create it, and copy the token right ' +
         'away — Canvas only shows it once.</li>' +
       '<li>Paste it above and connect.</li>' +
-    '</ol></section>';
+    '</ol></section></div>';
   viewEl.innerHTML = html;
 }
 viewEl.addEventListener("submit", function(e){
@@ -1566,12 +2371,31 @@ function movePill(animate){
     }
   }
 }
+var renderQueued = false;
+var suppressAnim = false;
+function scheduleRender(){
+  if(renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(function(){
+    renderQueued = false;
+    /* don't yank the DOM out from under someone typing / sliding;
+       the final render after loading catches everything up */
+    var ae = document.activeElement;
+    if(ae && viewEl.contains(ae) &&
+       /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;
+    suppressAnim = true;
+    render();
+    suppressAnim = false;
+    renderWidget();
+  });
+}
 function render(){
   document.querySelectorAll("#bottomBar .tab").forEach(function(b){
     b.classList.toggle("on", b.getAttribute("data-view")===state.view);
   });
-  if(!auth.signedIn && state.view!=="signin"){
-    renderSignin(); /* prompt sign-in instead of empty clutter */
+  if(!auth.signedIn && state.view!=="signin" && state.view!=="settings"){
+    renderSignin(); /* prompt sign-in instead of empty clutter; Settings
+                       stays reachable so a proxy can be added first */
   }
   else if(state.view==="courses"){
     if(state.detailId) renderDetail(); else renderCourses();
@@ -1581,12 +2405,14 @@ function render(){
   else if(state.view==="signin") renderSignin();
   else renderSettings();
   viewEl.classList.remove("viewEnter","softEnter");
-  void viewEl.offsetWidth;
-  if(pendingAnim){
+  if(suppressAnim){
+    /* progressive update: repaint in place, no entrance replay */
+  } else if(pendingAnim){
     viewEl.style.setProperty("--dx", (pendingAnim.dir * 26) + "px");
     viewEl.classList.add("viewEnter");
     pendingAnim = null;
   } else {
+    void viewEl.offsetWidth;
     viewEl.classList.add("softEnter");
   }
   movePill(true);
@@ -1613,9 +2439,9 @@ document.getElementById("barShow").addEventListener("click", function(){
 });
 
 viewEl.addEventListener("click", function(e){
-  var t = e.target.closest("[data-open-course],[data-back],[data-goto-whatif],[data-wi-course]," +
+  var t = e.target.closest("[data-open-course],[data-retry-course],[data-back],[data-goto-whatif],[data-wi-course]," +
     "[data-quick],[data-reset-course],[data-wi-clear],[data-hypo-del],[data-theme-set]," +
-    "[data-color-set],[data-expand],[data-goto-signin],#hypoAdd,#replayBtn,#resetAllBtn,#refreshBtn,#signOutBtn");
+    "[data-color-set],[data-expand],[data-goto-signin],[data-goto-settings],#hypoAdd,#replayBtn,#resetAllBtn,#refreshBtn,#signOutBtn");
   if(!t) return;
   if(t.hasAttribute("data-expand")){
     var key = t.getAttribute("data-expand");
@@ -1629,7 +2455,12 @@ viewEl.addEventListener("click", function(e){
     if(key==="how") state.howOpen = open;
     return;
   }
-  if(t.hasAttribute("data-open-course")){
+  if(t.hasAttribute("data-retry-course")){
+    retryCourse(+t.getAttribute("data-retry-course"));
+  }
+  else if(t.hasAttribute("data-open-course")){
+    var oc = courseById(+t.getAttribute("data-open-course"));
+    if(oc && oc._error && !oc.assignments.length){ retryCourse(oc.id); return; }
     state.detailId = +t.getAttribute("data-open-course");
     state.search = ""; state.catOpen = false;
     pendingAnim = {dir:1};
@@ -1698,8 +2529,11 @@ viewEl.addEventListener("click", function(e){
   else if(t.hasAttribute("data-goto-signin")){
     pendingAnim = {dir:1}; state.view = "signin"; window.scrollTo(0,0); render();
   }
+  else if(t.hasAttribute("data-goto-settings")){
+    go("settings");
+  }
   else if(t.id==="refreshBtn"){
-    connectCanvas(auth.domain, authToken, auth.remembered, true);
+    connectCanvas(auth.domain, authToken, auth.remembered, true, true);
   }
   else if(t.id==="signOutBtn"){
     signOut();
@@ -1729,10 +2563,14 @@ viewEl.addEventListener("input", function(e){
   else if(t.id==="customColor"){
     settings.color = t.value; applySettings();
   }
+  else if(t.id==="proxyUrl"){
+    saveProxyInput(false);
+  }
 });
 viewEl.addEventListener("change", function(e){
   if(e.target.id==="aSort"){ state.sort = e.target.value; renderDetail(); }
   if(e.target.id==="customColor"){ render(); }
+  if(e.target.id==="proxyUrl"){ saveProxyInput(true); }
 });
 
 /* ---------- widget ---------- */
@@ -1767,6 +2605,7 @@ function renderWidget(){
 }
 
 /* ---------- init ---------- */
+warmUpServer(); /* wake the server right away, before anything else */
 updateHeader();
 applySettings();
 renderWidget();
@@ -1776,7 +2615,8 @@ render();
 trace.current = 0; drawTrace(0);
 pulseTrace(1100);
 setTimeout(function(){ setTrace(traceForView(), true); }, 150);
-/* restore a sign-in kept for this tab (or on this device, if remembered) */
+/* auto sign-in from a saved token (remembered on this device, or kept
+   for this tab session); otherwise warm up the server endpoint */
 var storedAuth = authStoreRead();
 if(storedAuth && storedAuth.creds && storedAuth.creds.domain && storedAuth.creds.token &&
    document.documentElement.getAttribute("data-hatch-view") !== "widget"){

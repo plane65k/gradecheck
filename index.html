@@ -371,6 +371,12 @@
   .radiusVal{font-weight:500;font-variant-numeric:tabular-nums;flex:0 0 52px;text-align:right}
   .setRow.phoneModelRow{display:block}
   .phoneModelRow select{width:100%;margin-top:12px;min-width:0}
+  .setRow.alignRow{display:block}
+  .alignHead{display:flex;align-items:baseline;gap:14px}
+  .alignHead .lab{flex:1;min-width:0}
+  .alignVal{font-weight:500;font-variant-numeric:tabular-nums;flex:0 0 auto;min-width:58px;text-align:right}
+  .alignRow input[type="range"]{width:100%;height:36px;margin-top:2px}
+  .alignSummary{font-size:13px;color:var(--gray);font-variant-numeric:tabular-nums;line-height:1.55;margin-top:2px}
 
   /* bottom bar — solid surface, sliding pill */
   #bottomBar{
@@ -895,12 +901,85 @@ function phoneModelDescText(model){
     ? "Auto from screen size \u00b7 now " + model.short
     : "Trace auto-adjusts to this model";
 }
+/* Notch alignment fine-tuning, saved per phone model preset.
+   iPhone 13 defaults: pushed up 1px (y:-1) and sides 6px wider
+   (w:+6), radius 29.5. Other presets start at their preset size. */
+function alignDefaults(model){
+  if(model.id==="iphone13")
+    return {x:0, y:-1, w:6, h:0, radius:29.5};
+  return {x:0, y:0, w:0, h:0, radius:model.radius};
+}
+if(!settings.notchAlign || typeof settings.notchAlign!=="object")
+  settings.notchAlign = {};
+(function(){
+  /* keep a radius customized before alignment existed, on its model */
+  var m = activePhoneModel();
+  if(!settings.notchAlign[m.id] && typeof settings.radius==="number" &&
+     settings.radius!==alignDefaults(m).radius){
+    settings.notchAlign[m.id] = alignDefaults(m);
+    settings.notchAlign[m.id].radius = settings.radius;
+  }
+})();
+function getAlign(model){
+  model = model || activePhoneModel();
+  var saved = settings.notchAlign[model.id];
+  var a = Object.assign(alignDefaults(model),
+    (saved && typeof saved==="object") ? saved : {});
+  ["x","y","w","h","radius"].forEach(function(k){
+    if(typeof a[k]!=="number" || isNaN(a[k])) a[k] = alignDefaults(model)[k];
+  });
+  return a;
+}
+function setAlign(patch, model){
+  model = model || activePhoneModel();
+  var a = Object.assign(getAlign(model), patch);
+  settings.notchAlign[model.id] = a;
+  settings.radius = a.radius;
+  return a;
+}
+function fmtSignedPx(v){
+  return (v>0 ? "+" : "") + fmtNum(v) + " px";
+}
+function alignSummaryText(model){
+  model = model || activePhoneModel();
+  var a = getAlign(model);
+  return model.short + " alignment \u2014 X " + fmtSignedPx(a.x) +
+    " \u00b7 Y " + fmtSignedPx(a.y) +
+    " \u00b7 Width " + fmtSignedPx(a.w) +
+    " \u00b7 Depth " + fmtSignedPx(a.h) +
+    " \u00b7 Radius " + fmtNum(a.radius) + " px";
+}
+function syncAlignControls(){
+  var model = activePhoneModel();
+  var a = getAlign(model);
+  [["alignX",a.x,"alignXVal"],["alignY",a.y,"alignYVal"],
+   ["alignW",a.w,"alignWVal"],["alignH",a.h,"alignHVal"]].forEach(function(c){
+    var range = document.getElementById(c[0]);
+    var val = document.getElementById(c[2]);
+    if(range) range.value = c[1];
+    if(val) val.textContent = fmtSignedPx(c[1]);
+  });
+  var sum = document.getElementById("alignSummary");
+  if(sum) sum.textContent = alignSummaryText(model);
+  var rd = document.getElementById("resetAlignDesc");
+  if(rd) rd.textContent = model.id==="iphone13"
+    ? "Back to iPhone 13 defaults: Y -1 px, width +6 px, radius 29.5"
+    : "Back to the " + model.short + " preset defaults";
+  syncRadiusControl();
+}
+var lastAlignPulse = 0;
+function replayAlignSweep(){
+  if(typeof auth!=="undefined" && auth.connecting) return;
+  trace.current = 0; drawTrace(0); pulseTrace(1100);
+  setTimeout(function(){ setTrace(traceForView(), true); }, 120);
+}
 function updatePhoneModelDesc(model){
   var el = document.getElementById("phoneModelDesc");
   if(el) el.textContent = phoneModelDescText(model || activePhoneModel());
 }
 function syncRadiusControl(){
   var model = activePhoneModel();
+  settings.radius = getAlign(model).radius;
   var range = document.getElementById("radiusRange");
   var val = document.getElementById("radiusVal");
   var desc = document.getElementById("radiusDesc");
@@ -908,15 +987,20 @@ function syncRadiusControl(){
     range.max = model.kind==="island" ? model.radius : 40;
     range.value = settings.radius;
   }
-  if(val) val.textContent = fmtNum(settings.radius);
+  if(val) val.textContent = fmtNum(settings.radius) + " px";
   if(desc) desc.textContent = fmtNum(model.radius) + " fits " + model.short;
 }
 function notchGeometry(){
   var m = activePhoneModel();
-  var w = Math.min(m.w, Math.max(120, (window.innerWidth||390)-24));
-  var r = Math.max(0, Math.min(settings.radius,
-    m.kind==="island" ? m.h/2 : m.h-2, w/2-2));
-  return {model:m, w:w, h:m.h, top:m.top, r:r, svgW:w+12, svgH:m.top+m.h+6};
+  var a = getAlign(m);
+  var w = Math.max(80, Math.min(m.w + a.w,
+    Math.max(120, (window.innerWidth||390)-8)));
+  var h = Math.max(12, m.h + a.h);
+  var top = m.top + a.y;
+  var r = Math.max(0, Math.min(a.radius,
+    m.kind==="island" ? h/2 : h-2, w/2-2));
+  return {model:m, align:a, x:a.x, w:w, h:h, top:top, r:r,
+          svgW:w+12, svgH:Math.max(10, top+h+6)};
 }
 function notchPath(g){
   g = g || notchGeometry();
@@ -938,10 +1022,10 @@ function buildTrace(){
   /* Auto: if a resize/rotation lands on another model, adopt its radius */
   if(settings.phoneModel==="auto"){
     if(lastAutoModelId && lastAutoModelId!==g.model.id){
-      settings.radius = g.model.radius;
+      settings.radius = getAlign(g.model).radius;
       storeSet("cg-settings", settings);
       g = notchGeometry();
-      syncRadiusControl();
+      syncAlignControls();
     }
     lastAutoModelId = g.model.id;
   }
@@ -949,7 +1033,11 @@ function buildTrace(){
   svg.setAttribute("width", g.svgW);
   svg.setAttribute("height", g.svgH);
   svg.setAttribute("viewBox", "0 0 "+g.svgW+" "+g.svgH);
-  document.getElementById("traceReadout").style.top = (g.top+g.h+8)+"px";
+  document.getElementById("notchWrap").style.transform =
+    "translateX(calc(-50% + " + g.x + "px))";
+  var readout = document.getElementById("traceReadout");
+  readout.style.top = (g.top+g.h+8)+"px";
+  readout.style.transform = "translateX(calc(-50% + " + g.x + "px))";
   updatePhoneModelDesc(g.model);
   var d = notchPath(g);
   ["traceTrack","traceProg","tracePulse"].forEach(function(id){
@@ -1570,14 +1658,40 @@ function renderSettings(){
         (settings.phoneModel===m.id?" selected":"") + '>' + esc(m.label) + '</option>';
     }).join("") +
     '</select></div>';
-  html += '<div class="setRow notchOnly"><div class="lab"><div class="t">Notch corner radius</div>' +
+  var align = getAlign(activePhoneModel());
+  [["alignX","Horizontal offset","Move the loader left or right",-20,20,align.x],
+   ["alignY","Vertical offset","Move the loader up or down",-20,20,align.y],
+   ["alignW","Width / side spread","Make the sides wider or narrower",-30,40,align.w],
+   ["alignH","Depth / height","Make the trace deeper or shallower",-15,20,align.h]
+  ].forEach(function(c){
+    html += '<div class="setRow notchOnly alignRow"><div class="alignHead">' +
+      '<div class="lab"><div class="t">' + c[1] + '</div>' +
+      '<div class="d">' + c[2] + '</div></div>' +
+      '<span class="alignVal" id="' + c[0] + 'Val">' + fmtSignedPx(c[5]) + '</span></div>' +
+      '<input type="range" id="' + c[0] + '" data-align="' + c[0].slice(5).toLowerCase() +
+      '" min="' + c[3] + '" max="' + c[4] + '" step="0.5" value="' + c[5] +
+      '" aria-label="' + c[1] + '"></div>';
+  });
+  html += '<div class="setRow notchOnly alignRow"><div class="alignHead">' +
+    '<div class="lab"><div class="t">Notch corner radius</div>' +
     '<div class="d" id="radiusDesc">' + fmtNum(activePhoneModel().radius) +
       ' fits ' + esc(activePhoneModel().short) + '</div></div>' +
-    '<input type="range" class="wide" id="radiusRange" min="0" max="' +
+    '<span class="alignVal" id="radiusVal">' + fmtNum(align.radius) + ' px</span></div>' +
+    '<input type="range" id="radiusRange" min="0" max="' +
       (activePhoneModel().kind==="island" ? activePhoneModel().radius : 40) +
       '" step="0.5" value="' +
-      settings.radius + '" aria-label="Notch corner radius">' +
-    '<span class="radiusVal" id="radiusVal">' + fmtNum(settings.radius) + '</span></div>';
+      align.radius + '" aria-label="Notch corner radius"></div>';
+  html += '<div class="setRow notchOnly"><div class="lab">' +
+    '<div class="t">Current alignment</div>' +
+    '<div class="alignSummary" id="alignSummary">' +
+      esc(alignSummaryText(activePhoneModel())) + '</div></div></div>';
+  html += '<div class="setRow notchOnly"><div class="lab"><div class="t">Reset alignment</div>' +
+    '<div class="d" id="resetAlignDesc">' +
+      (activePhoneModel().id==="iphone13"
+        ? 'Back to iPhone 13 defaults: Y -1 px, width +6 px, radius 29.5'
+        : 'Back to the ' + esc(activePhoneModel().short) + ' preset defaults') +
+      '</div></div>' +
+    '<button type="button" class="pillBtn" id="resetAlignBtn" style="margin-left:0">Reset</button></div>';
   html += '<div class="setRow notchOnly"><div class="lab"><div class="t">Replay notch load</div>' +
     '<div class="d">Watch the trace sweep around the notch</div></div>' +
     '<button type="button" class="pillBtn" id="replayBtn" style="margin-left:0">Replay</button></div>';
@@ -2723,7 +2837,7 @@ document.getElementById("barShow").addEventListener("click", function(){
 viewEl.addEventListener("click", function(e){
   var t = e.target.closest("[data-open-course],[data-retry-course],[data-back],[data-goto-whatif],[data-wi-course]," +
     "[data-quick],[data-reset-course],[data-wi-clear],[data-hypo-del],[data-theme-set]," +
-    "[data-color-set],[data-expand],[data-goto-signin],[data-goto-settings],#hypoAdd,#replayBtn,#resetAllBtn,#refreshBtn,#signOutBtn");
+    "[data-color-set],[data-expand],[data-goto-signin],[data-goto-settings],#hypoAdd,#replayBtn,#resetAlignBtn,#resetAllBtn,#refreshBtn,#signOutBtn");
   if(!t) return;
   if(t.hasAttribute("data-expand")){
     var key = t.getAttribute("data-expand");
@@ -2805,8 +2919,14 @@ viewEl.addEventListener("click", function(e){
     settings.color = t.getAttribute("data-color-set"); applySettings(); render();
   }
   else if(t.id==="replayBtn"){
-    trace.current = 0; drawTrace(0); pulseTrace(1100);
-    setTimeout(function(){ setTrace(traceForView(), true); }, 120);
+    replayAlignSweep();
+  }
+  else if(t.id==="resetAlignBtn"){
+    var model = activePhoneModel();
+    settings.notchAlign[model.id] = alignDefaults(model);
+    settings.radius = settings.notchAlign[model.id].radius;
+    applySettings(); buildTrace(); syncAlignControls();
+    replayAlignSweep();
   }
   else if(t.hasAttribute("data-goto-signin")){
     pendingAnim = {dir:1}; state.view = "signin"; window.scrollTo(0,0); render();
@@ -2837,9 +2957,24 @@ viewEl.addEventListener("input", function(e){
   else if(t.id==="aSearch"){
     state.search = t.value; state.keepFocus = true; renderDetail();
   }
+  else if(t.hasAttribute && t.hasAttribute("data-align")){
+    var patch = {};
+    patch[t.getAttribute("data-align")] = parseFloat(t.value);
+    setAlign(patch);
+    syncAlignControls();
+    applySettings(); buildTrace();
+    var now = Date.now();
+    if(now - lastAlignPulse > 300 &&
+       !(typeof auth!=="undefined" && auth.connecting)){
+      lastAlignPulse = now; pulseTrace(900);
+    }
+  }
   else if(t.id==="radiusRange"){
-    settings.radius = parseFloat(t.value);
-    document.getElementById("radiusVal").textContent = fmtNum(settings.radius);
+    setAlign({radius: parseFloat(t.value)});
+    document.getElementById("radiusVal").textContent =
+      fmtNum(settings.radius) + " px";
+    var sum = document.getElementById("alignSummary");
+    if(sum) sum.textContent = alignSummaryText(activePhoneModel());
     applySettings(); buildTrace();
   }
   else if(t.id==="customColor"){
@@ -2851,19 +2986,18 @@ viewEl.addEventListener("input", function(e){
 });
 viewEl.addEventListener("change", function(e){
   if(e.target.id==="aSort"){ state.sort = e.target.value; renderDetail(); }
+  if((e.target.hasAttribute && e.target.hasAttribute("data-align")) ||
+     e.target.id==="radiusRange") replayAlignSweep();
   if(e.target.id==="customColor"){ render(); }
   if(e.target.id==="proxyUrl"){ saveProxyInput(true); }
   if(e.target.id==="phoneModel"){
     settings.phoneModel = e.target.value;
     var model = activePhoneModel();
-    settings.radius = model.radius;
+    settings.radius = getAlign(model).radius;
     if(settings.phoneModel==="auto") lastAutoModelId = model.id;
-    applySettings(); buildTrace(); syncRadiusControl();
+    applySettings(); buildTrace(); syncAlignControls();
     /* replay the sweep so the new fit is visible right away */
-    if(!auth.connecting){
-      trace.current = 0; drawTrace(0); pulseTrace(1100);
-      setTimeout(function(){ setTrace(traceForView(), true); }, 120);
-    }
+    replayAlignSweep();
   }
 });
 

@@ -80,16 +80,40 @@
   :focus-visible{outline:2px solid var(--loader);outline-offset:2px;border-radius:8px}
 
   /* ---------- notch trace ---------- */
-  #notchWrap{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:60;pointer-events:none}
+  #notchWrap{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:80;pointer-events:none;overflow:visible;--trace-glow:4px;--trace-glow-strong:18px}
   #notchSvg{display:block;overflow:visible}
-  #traceTrack{fill:none;stroke:var(--track);stroke-width:3;stroke-linecap:round;transition:stroke .35s ease}
-  #traceProg{fill:none;stroke:var(--loader);stroke-width:3;stroke-linecap:round;transition:stroke .35s ease}
-  #tracePulse{fill:none;stroke:var(--loader);stroke-width:5;stroke-linecap:round;opacity:0}
+  #traceTrack{fill:none;stroke:var(--track);stroke-width:5.25;stroke-linecap:round;transition:stroke .35s ease}
+  /* glow is real layered strokes under the trace, not only a CSS
+     filter: iOS Safari clips/ignores drop-shadow on SVG paths, so
+     filter-only glow never showed on the phone. The wider, faint
+     copies of the same path are the glow; drop-shadow is a bonus.
+     No calc() inside drop-shadow either — Safari drops the whole
+     filter for that, which removed the glow entirely. The strong
+     size is computed in JS into --trace-glow-strong. */
+  #traceGlowWide,#traceGlow{fill:none;stroke:var(--loader);stroke-linecap:round;opacity:0;
+    transition:opacity .35s ease,stroke .35s ease}
+  #notchWrap.traceWhatif #traceGlowWide{opacity:.25}
+  #notchWrap.traceWhatif #traceGlow{opacity:.45}
+  #traceProg{fill:none;stroke:var(--loader);stroke-width:5.25;stroke-linecap:round;
+    filter:drop-shadow(0 0 var(--trace-glow) var(--loader));
+    transition:stroke .35s ease,filter .4s ease}
+  /* what-if grade on the trace glows noticeably brighter, so it
+     never reads as a real grade or a loading percentage */
+  #notchWrap.traceWhatif #traceProg{
+    filter:drop-shadow(0 0 var(--trace-glow-strong) var(--loader))
+           drop-shadow(0 0 20px var(--loader));
+  }
+  #tracePulse{fill:none;stroke:var(--loader);stroke-width:7;stroke-linecap:round;opacity:0}
   #traceReadout{
-    position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:60;pointer-events:none;
-    font-size:12px;font-weight:500;letter-spacing:.02em;color:var(--loader);
-    background:var(--bg);padding:1px 8px;border-radius:999px;font-variant-numeric:tabular-nums;
-    transition:background-color .45s ease,color .35s ease,top .35s ease;
+    position:fixed;top:48px;left:50%;transform:translateX(-50%);z-index:90;pointer-events:none;
+    font-size:12.5px;font-weight:500;letter-spacing:.02em;color:var(--loader);white-space:nowrap;
+    background:var(--bg);border:1px solid var(--loader);padding:2px 10px;border-radius:999px;
+    font-variant-numeric:tabular-nums;opacity:1;
+    transition:background-color .45s ease,color .35s ease,top .35s ease,box-shadow .4s ease,opacity .3s ease;
+  }
+  #traceReadout:empty{opacity:0;border-color:transparent}
+  #traceReadout.traceWhatif{
+    box-shadow:0 0 18px var(--loader),0 0 6px var(--loader);
   }
 
   /* ---------- layout ---------- */
@@ -98,7 +122,11 @@
   header.top{display:flex;align-items:center;gap:13px;margin-bottom:24px;animation:riseIn .45s var(--ease-out) both}
   .mark{width:42px;height:42px;flex:0 0 42px;object-fit:contain;display:block}
   .top h1{font-size:22px;margin:0;font-weight:500;letter-spacing:-.015em;line-height:1.2}
-  .top .sub{font-size:13px;color:var(--gray);margin-top:1px}
+  .top .sub{font-size:13px;color:var(--gray);margin-top:1px;
+    transition:color .35s ease,text-shadow .4s ease}
+  .top .sub.traceGrade{color:var(--loader);font-weight:500}
+  .top .sub.traceWhatif{color:var(--loader);font-weight:500;
+    text-shadow:0 0 12px var(--loader)}
   .pillBtn{
     background:var(--card);border:1px solid var(--border);border-radius:999px;
     padding:8px 18px;font-size:14px;font-weight:400;box-shadow:var(--shadow);min-height:38px;
@@ -377,6 +405,14 @@
   .alignVal{font-weight:500;font-variant-numeric:tabular-nums;flex:0 0 auto;min-width:58px;text-align:right}
   .alignRow input[type="range"]{width:100%;height:36px;margin-top:2px}
   .alignSummary{font-size:13px;color:var(--gray);font-variant-numeric:tabular-nums;line-height:1.55;margin-top:2px}
+  .toggleSwitch{flex:0 0 52px;width:52px;height:32px;border-radius:999px;
+    border:1px solid var(--border);background:var(--chip);padding:3px;
+    transition:background-color .35s ease,border-color .35s ease,transform .18s var(--ease-out)}
+  .toggleSwitch span{display:block;width:24px;height:24px;border-radius:50%;
+    background:var(--card);box-shadow:var(--shadow);
+    transition:transform .32s var(--ease),background-color .35s ease}
+  .toggleSwitch.on{background:var(--loader);border-color:var(--loader)}
+  .toggleSwitch.on span{transform:translateX(20px);background:#fff}
 
   /* bottom bar — solid surface, sliding pill */
   #bottomBar{
@@ -575,8 +611,10 @@
 </head>
 <body>
 <div id="notchWrap" aria-hidden="true">
-  <svg id="notchSvg" width="174" height="42" viewBox="0 0 174 42" preserveAspectRatio="none">
+  <svg id="notchSvg" width="179" height="42" viewBox="0 0 179 42" preserveAspectRatio="none">
     <path id="traceTrack" d="" vector-effect="non-scaling-stroke"/>
+    <path id="traceGlowWide" d="" vector-effect="non-scaling-stroke"/>
+    <path id="traceGlow" d="" vector-effect="non-scaling-stroke"/>
     <path id="traceProg" d="" vector-effect="non-scaling-stroke"/>
     <path id="tracePulse" d="" vector-effect="non-scaling-stroke"/>
   </svg>
@@ -632,7 +670,9 @@ function storeGet(k, fallback){
 }
 function storeSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 
-var settings = Object.assign({theme:"system", color:"#E03C31", radius:29.5, phoneModel:"iphone13"}, storeGet("cg-settings", {}));
+var settings = Object.assign({theme:"system", color:"#E03C31", radius:29.5, phoneModel:"iphone13",
+  showGradeOnNotch:false}, storeGet("cg-settings", {}));
+settings.showGradeOnNotch = settings.showGradeOnNotch === true; /* off by default */
 if(settings.theme === "auto") settings.theme = "system"; /* Auto = follow system */
 if(["light","dark","system"].indexOf(settings.theme) === -1) settings.theme = "system";
 var whatif   = {};   /* assignmentId -> hypothetical score (loaded per account) */
@@ -830,23 +870,37 @@ function overallAvg(){
   if(!vals.length) return null;
   return vals.reduce(function(s,v){return s+v;},0)/vals.length;
 }
+function overallCurrentAvg(){
+  /* the real overall grade, ignoring what-if edits — this is what
+     the idle grade display presents */
+  var vals = [];
+  DATA.courses.forEach(function(c){
+    var calc = courseCalc(c);
+    if(calc.current!=null) vals.push(calc.current);
+  });
+  if(!vals.length) return null;
+  return vals.reduce(function(s,v){return s+v;},0)/vals.length;
+}
 function anyWhatif(){
   return Object.keys(whatif).length>0 ||
     Object.keys(hypo).some(function(k){ return (hypo[k]||[]).length>0; });
 }
 
 /* ---------- notch trace ---------- */
-var trace = {current:0, target:0, raf:null, len:0, pulseRaf:null};
+var trace = {current:0, target:0, raf:null, len:0, pulseRaf:null,
+             mode:"idle", label:""}; /* idle | loading | grade | whatif */
 function isDesktop(){ return window.innerWidth >= 1024; }
 
 /* Phone model presets: each sets the trace width (the notch width,
-   so the line hugs its edges), height (notch depth + 3), top offset
-   and corner radius. iPhone 13 is the default: 162 wide, depth 33,
-   radius 29.5. Dynamic Island models wrap the island pill instead.
+   so the line hugs its edges), height (notch depth + gap), top offset
+   and corner radius. iPhone 13 is the default, at Koko's dialed-in
+   settings: width 167, depth 33, gap 3 (so height 36), corner curve
+   29.5, line weight 5.25, glow 4, pulse speed 1, nudges 0.
+   Dynamic Island models wrap the island pill instead.
    screens are the models' portrait CSS sizes, for Auto detection. */
 var PHONE_MODELS = [
   {id:"iphone13", label:"iPhone 13 / 13 Pro / 14", short:"iPhone 13",
-   kind:"notch", w:162, h:36, top:0, radius:29.5, screens:[[390,844]]},
+   kind:"notch", w:167, h:36, top:0, radius:29.5, screens:[[390,844]]},
   {id:"iphone13mini", label:"iPhone 13 mini", short:"iPhone 13 mini",
    kind:"notch", w:172, h:38, top:0, radius:29.5, screens:[[375,812]]},
   {id:"iphone12", label:"iPhone 12 / 12 Pro", short:"iPhone 12",
@@ -902,16 +956,27 @@ function phoneModelDescText(model){
     : "Trace auto-adjusts to this model";
 }
 /* Notch alignment fine-tuning, saved per phone model preset.
-   iPhone 13 defaults: pushed up 1px (y:-1) and sides 6px wider
-   (w:+6), radius 29.5. Other presets start at their preset size. */
+   iPhone 13 defaults are Koko's optimal settings: width 167,
+   depth 33, corner curve 29.5, gap from notch 3, line weight 5.25,
+   glow 4, pulse speed 1, nudge left/right 0, nudge up/down 0 —
+   so every offset starts at 0. Other presets start at their
+   preset size with the plain line. */
 function alignDefaults(model){
   if(model.id==="iphone13")
-    return {x:0, y:-1, w:6, h:0, radius:29.5};
-  return {x:0, y:0, w:0, h:0, radius:model.radius};
+    return {x:0, y:0, w:0, h:0, radius:29.5,
+            gap:3, line:5.25, glow:4, pulse:1};
+  return {x:0, y:0, w:0, h:0, radius:model.radius,
+          gap:0, line:3, glow:0, pulse:1};
 }
 if(!settings.notchAlign || typeof settings.notchAlign!=="object")
   settings.notchAlign = {};
 (function(){
+  /* a saved copy of the old iPhone 13 defaults (up 1px, sides +6)
+     becomes the new optimal defaults; real custom alignment stays */
+  var old13 = settings.notchAlign.iphone13;
+  if(old13 && old13.x===0 && old13.y===-1 && old13.w===6 && old13.h===0 &&
+     old13.radius===29.5 && old13.line==null)
+    settings.notchAlign.iphone13 = alignDefaults(phoneModelById("iphone13"));
   /* keep a radius customized before alignment existed, on its model */
   var m = activePhoneModel();
   if(!settings.notchAlign[m.id] && typeof settings.radius==="number" &&
@@ -925,7 +990,7 @@ function getAlign(model){
   var saved = settings.notchAlign[model.id];
   var a = Object.assign(alignDefaults(model),
     (saved && typeof saved==="object") ? saved : {});
-  ["x","y","w","h","radius"].forEach(function(k){
+  ["x","y","w","h","radius","gap","line","glow","pulse"].forEach(function(k){
     if(typeof a[k]!=="number" || isNaN(a[k])) a[k] = alignDefaults(model)[k];
   });
   return a;
@@ -943,11 +1008,14 @@ function fmtSignedPx(v){
 function alignSummaryText(model){
   model = model || activePhoneModel();
   var a = getAlign(model);
-  return model.short + " alignment \u2014 X " + fmtSignedPx(a.x) +
-    " \u00b7 Y " + fmtSignedPx(a.y) +
-    " \u00b7 Width " + fmtSignedPx(a.w) +
-    " \u00b7 Depth " + fmtSignedPx(a.h) +
-    " \u00b7 Radius " + fmtNum(a.radius) + " px";
+  return model.short + " alignment \u2014 width " + fmtNum(model.w + a.w) +
+    " \u00b7 depth " + fmtNum(model.h + a.h - a.gap) +
+    " \u00b7 curve " + fmtNum(a.radius) +
+    " \u00b7 gap " + fmtNum(a.gap) +
+    " \u00b7 line " + (Math.round(a.line*100)/100) +
+    " \u00b7 glow " + fmtNum(a.glow) +
+    " \u00b7 pulse " + fmtNum(a.pulse) +
+    " \u00b7 nudge " + fmtNum(a.x) + ", " + fmtNum(a.y);
 }
 function syncAlignControls(){
   var model = activePhoneModel();
@@ -963,7 +1031,8 @@ function syncAlignControls(){
   if(sum) sum.textContent = alignSummaryText(model);
   var rd = document.getElementById("resetAlignDesc");
   if(rd) rd.textContent = model.id==="iphone13"
-    ? "Back to iPhone 13 defaults: Y -1 px, width +6 px, radius 29.5"
+    ? "Back to iPhone 13 defaults: width 167, depth 33, curve 29.5, " +
+      "gap 3, line 5.25, glow 4, pulse 1, nudges 0"
     : "Back to the " + model.short + " preset defaults";
   syncRadiusControl();
 }
@@ -971,7 +1040,7 @@ var lastAlignPulse = 0;
 function replayAlignSweep(){
   if(typeof auth!=="undefined" && auth.connecting) return;
   trace.current = 0; drawTrace(0); pulseTrace(1100);
-  setTimeout(function(){ setTrace(traceForView(), true); }, 120);
+  setTimeout(function(){ setTraceDisplay(traceDisplayForView(), true); }, 120);
 }
 function updatePhoneModelDesc(model){
   var el = document.getElementById("phoneModelDesc");
@@ -1000,6 +1069,7 @@ function notchGeometry(){
   var r = Math.max(0, Math.min(a.radius,
     m.kind==="island" ? h/2 : h-2, w/2-2));
   return {model:m, align:a, x:a.x, w:w, h:h, top:top, r:r,
+          gap:a.gap, line:a.line, glow:a.glow, pulse:a.pulse,
           svgW:w+12, svgH:Math.max(10, top+h+6)};
 }
 function notchPath(g){
@@ -1036,36 +1106,73 @@ function buildTrace(){
   document.getElementById("notchWrap").style.transform =
     "translateX(calc(-50% + " + g.x + "px))";
   var readout = document.getElementById("traceReadout");
-  readout.style.top = (g.top+g.h+8)+"px";
+  /* label sits safely below the notch, never under it */
+  readout.style.top = Math.max(46, g.top+g.h+12)+"px";
   readout.style.transform = "translateX(calc(-50% + " + g.x + "px))";
   updatePhoneModelDesc(g.model);
   var d = notchPath(g);
-  ["traceTrack","traceProg","tracePulse"].forEach(function(id){
+  ["traceTrack","traceGlowWide","traceGlow","traceProg","tracePulse"].forEach(function(id){
     document.getElementById(id).setAttribute("d", d);
   });
+  var wrap = document.getElementById("notchWrap");
+  wrap.style.setProperty("--trace-glow", g.glow + "px");
+  /* computed here, not with calc() in CSS: Safari drops a
+     drop-shadow filter that contains calc() */
+  wrap.style.setProperty("--trace-glow-strong",
+    Math.round((g.glow * 2.5 + 8) * 10) / 10 + "px");
+  document.getElementById("traceTrack").style.strokeWidth = g.line;
+  document.getElementById("traceGlowWide").style.strokeWidth = g.line + 16;
+  document.getElementById("traceGlow").style.strokeWidth = g.line + 8;
+  document.getElementById("traceProg").style.strokeWidth = g.line;
+  document.getElementById("tracePulse").style.strokeWidth = g.line + 1.75;
   if(isDesktop()){ trace.len = 0; return; } /* no top bar on desktop */
   var prog = document.getElementById("traceProg");
   trace.len = prog.getTotalLength();
-  prog.style.strokeDasharray = trace.len;
+  ["traceGlowWide","traceGlow","traceProg"].forEach(function(id){
+    document.getElementById(id).style.strokeDasharray = trace.len;
+  });
   drawTrace(trace.current);
 }
 function drawTrace(pct){
   var prog = document.getElementById("traceProg");
+  if(!trace.len){
+    /* trace was built while hidden (desktop width / rotation):
+       measure now so the fill and glow can actually move */
+    try{ trace.len = prog.getTotalLength(); }catch(e){ trace.len = 0; }
+    if(trace.len) ["traceGlowWide","traceGlow","traceProg"].forEach(function(id){
+      document.getElementById(id).style.strokeDasharray = trace.len;
+    });
+  }
   var p = Math.max(0, Math.min(100, pct||0));
-  prog.style.strokeDashoffset = trace.len * (1 - p/100);
+  var off = trace.len * (1 - p/100);
+  prog.style.strokeDashoffset = off;
+  document.getElementById("traceGlow").style.strokeDashoffset = off;
+  document.getElementById("traceGlowWide").style.strokeDashoffset = off;
 }
-function setTrace(pct, animate, force){
-  /* while connecting, the loading percentage owns the readout — a
+function applyTraceMode(mode, label){
+  trace.mode = mode; trace.label = label || "";
+  var whatif = mode === "whatif";
+  document.getElementById("notchWrap").classList.toggle("traceWhatif", whatif);
+  var readout = document.getElementById("traceReadout");
+  readout.classList.toggle("traceWhatif", whatif);
+  readout.textContent = trace.label;
+  /* the desktop header readout follows the same rules */
+  if(typeof updateHeader === "function") updateHeader();
+}
+function setTraceDisplay(display, animate){
+  /* while connecting, the loading percentage owns the trace — a
      re-render must not blank it or reset the progress */
-  if(!force && typeof auth !== "undefined" && auth.connecting) return;
+  if(typeof auth !== "undefined" && auth.connecting) return;
+  var pct = display ? display.pct : null;
   trace.target = pct;
-  /* the readout number is final right away — only the line sweeps */
-  document.getElementById("traceReadout").textContent =
-    (pct==null || isNaN(pct)) ? "" : fmtPct(Math.max(0, Math.min(100, pct)));
-  if(isDesktop()){ trace.current = pct||0; return; }
+  /* the readout text is final right away — only the line sweeps */
+  applyTraceMode(display ? display.mode : "idle",
+                 display ? display.label : "");
+  var to = (pct==null || isNaN(pct)) ? 0 : Math.max(0, Math.min(100, pct));
+  if(isDesktop()){ trace.current = to; return; }
   if(trace.raf) cancelAnimationFrame(trace.raf);
-  if(!animate || pct==null || REDUCED){ trace.current = pct||0; drawTrace(pct); return; }
-  var to = Math.max(0, Math.min(100, pct)), last = null;
+  if(!animate || REDUCED){ trace.current = to; drawTrace(to); return; }
+  var last = null;
   function step(ts){
     if(!last) last = ts;
     var dt = Math.min(.032, (ts-last)/1000); last = ts;
@@ -1080,6 +1187,7 @@ function setTrace(pct, animate, force){
 }
 function pulseTrace(ms){
   if(isDesktop()) return;
+  ms = ms / Math.max(.1, getAlign().pulse || 1);
   var pulse = document.getElementById("tracePulse");
   if(trace.pulseRaf) cancelAnimationFrame(trace.pulseRaf);
   pulse.style.opacity = "0.35";
@@ -1110,7 +1218,11 @@ function updateLoadDom(){
   var pct = Math.floor(loadProg.display);
   if(pct !== loadProg.lastShown){
     loadProg.lastShown = pct;
-    document.getElementById("traceReadout").textContent = pct + "%";
+    trace.mode = "loading"; trace.label = pct + "%";
+    document.getElementById("notchWrap").classList.remove("traceWhatif");
+    var readout = document.getElementById("traceReadout");
+    readout.classList.remove("traceWhatif");
+    readout.textContent = pct + "%";
     var line = document.getElementById("syncLine");
     if(line && typeof auth !== "undefined" && auth.connecting)
       line.textContent = "Loading grades\u2026 " + pct + "%";
@@ -1162,6 +1274,9 @@ function animateLoadProg(){
   loadProg.raf = requestAnimationFrame(step);
 }
 function beginLoadProgress(){
+  if(trace.raf) cancelAnimationFrame(trace.raf);
+  trace.raf = null;
+  applyTraceMode("loading", "0%");
   if(loadProg.raf) cancelAnimationFrame(loadProg.raf);
   loadProg.done = 0; loadProg.total = 1;
   loadProg.display = 0; loadProg.target = 0;
@@ -1193,17 +1308,58 @@ function stopTraceLoading(){
   if(loadProg.raf) cancelAnimationFrame(loadProg.raf);
   loadProg.raf = null; loadProg.active = false; loadProg.onDone = null;
 }
-function traceForView(){
-  if(!auth.signedIn) return null; /* gentle idle trace before sign-in */
-  if(state.view==="whatif" && state.whatifCourseId && courseById(state.whatifCourseId)){
-    var c = courseCalc(courseById(state.whatifCourseId));
-    return c.wiCount>0 ? c.projected : c.current;
+/* What the loader presents when it is not loading:
+   - testing what-if grades: the projected grade, brighter glow,
+     labelled "What-if …%" so it reads as hypothetical;
+   - otherwise idle: the current overall grade only when the
+     "Show grade on notch" setting is on (off by default);
+   - otherwise nothing — the loader is for loading percent only.
+   Loading always takes priority over both. */
+/* Explicit what-if state for the notch. Every what-if control
+   (slider, number input, quick %, clear, reset, hypothetical
+   add/remove, course switch) funnels through
+   updateWhatifNotchFromCourse() on the spot, so the trace, the
+   brighter glow and the "What-if xx.x%" label turn on immediately
+   and stay on until the edits are cleared or the user leaves
+   What-If. Loading still overrides it while fetching. */
+var notchWhatif = null; /* {pct, courseId, label} while testing */
+function showWhatifOnNotch(pct, courseId){
+  if(pct==null || isNaN(pct)){ notchWhatif = null; return; }
+  notchWhatif = {pct:pct, courseId:courseId,
+                 label:"What-if " + fmtPct(pct)};
+  setTraceDisplay({mode:"whatif", pct:pct, label:notchWhatif.label}, true);
+}
+function clearWhatifOnNotch(){ notchWhatif = null; }
+function syncWhatifOnNotch(){
+  if(state.view!=="whatif" || !state.whatifCourseId ||
+     !courseById(state.whatifCourseId)){
+    notchWhatif = null; return null;
   }
-  if(state.view==="courses" && state.detailId && courseById(state.detailId)){
-    var d = courseCalc(courseById(state.detailId));
-    return d.wiCount>0 ? d.projected : d.current;
+  var c = courseCalc(courseById(state.whatifCourseId));
+  if(c.wiCount>0 && c.projected!=null){
+    notchWhatif = {pct:c.projected, courseId:state.whatifCourseId,
+                   label:"What-if " + fmtPct(c.projected)};
+    return notchWhatif;
   }
-  return overallAvg();
+  notchWhatif = null; return null;
+}
+function updateWhatifNotchFromCourse(){
+  var w = syncWhatifOnNotch();
+  if(w) showWhatifOnNotch(w.pct, w.courseId);
+  else setTraceDisplay(traceDisplayForView(), true);
+}
+function traceDisplayForView(){
+  if(typeof auth === "undefined" || !auth.signedIn){
+    notchWhatif = null; return null;
+  }
+  var w = syncWhatifOnNotch();
+  if(w) return {mode:"whatif", pct:w.pct, label:w.label};
+  if(settings.showGradeOnNotch){
+    var avg = overallCurrentAvg();
+    if(avg!=null)
+      return {mode:"grade", pct:avg, label:fmtPct(avg)};
+  }
+  return null;
 }
 
 /* ---------- theme / settings apply ---------- */
@@ -1596,7 +1752,7 @@ function refreshWhatifHeader(){
                       : " · move a slider");
     document.getElementById("wiNeed").innerHTML = needChips(calc);
   }
-  setTrace(calc.wiCount>0 ? calc.projected : calc.current, true);
+  updateWhatifNotchFromCourse();
 }
 function setWhatif(aid, score){
   var course = courseById(state.whatifCourseId);
@@ -1646,6 +1802,14 @@ function renderSettings(){
     '<input type="color" id="customColor" value="' + esc(settings.color) +
       '" aria-label="Custom trace color">' +
     '</div></div></div>';
+  html += '<div class="setRow"><div class="lab">' +
+    '<div class="t">Show grade on notch</div>' +
+    '<div class="d">Off by default. When on, the loader shows your ' +
+    'overall grade while idle; loading and what-if still take over.</div></div>' +
+    '<button type="button" class="toggleSwitch' +
+      (settings.showGradeOnNotch ? " on" : "") + '" id="gradeNotchToggle" ' +
+      'role="switch" aria-checked="' + (settings.showGradeOnNotch ? "true" : "false") +
+      '" aria-label="Show grade on notch"><span></span></button></div>';
   html += '<div class="setRow notchOnly phoneModelRow"><div class="lab">' +
     '<div class="t">Phone model</div>' +
     '<div class="d" id="phoneModelDesc">' +
@@ -1688,7 +1852,7 @@ function renderSettings(){
   html += '<div class="setRow notchOnly"><div class="lab"><div class="t">Reset alignment</div>' +
     '<div class="d" id="resetAlignDesc">' +
       (activePhoneModel().id==="iphone13"
-        ? 'Back to iPhone 13 defaults: Y -1 px, width +6 px, radius 29.5'
+        ? 'Back to iPhone 13 defaults: width 167, depth 33, curve 29.5, gap 3, line 5.25, glow 4, pulse 1, nudges 0'
         : 'Back to the ' + esc(activePhoneModel().short) + ' preset defaults') +
       '</div></div>' +
     '<button type="button" class="pillBtn" id="resetAlignBtn" style="margin-left:0">Reset</button></div>';
@@ -2504,9 +2668,20 @@ function signOut(){
 function updateHeader(){
   var line = document.getElementById("syncLine");
   var btn = document.getElementById("authBtn");
+  line.classList.remove("traceGrade", "traceWhatif");
   if(auth.connecting){
     line.textContent = "Loading grades… " + Math.floor(loadProg.display) + "%";
     btn.textContent = auth.signedIn ? "Sign out" : "Sign in";
+  } else if(trace.mode==="whatif" && trace.label){
+    /* "What-if xx.x%" next to the percent: in the header on every
+       size, so it is readable even where the notch label is tight */
+    line.textContent = trace.label;
+    line.classList.add("traceWhatif");
+    btn.textContent = "Sign out";
+  } else if(isDesktop() && trace.mode==="grade" && trace.label){
+    line.textContent = trace.label;
+    line.classList.add("traceGrade");
+    btn.textContent = "Sign out";
   } else if(auth.signedIn){
     line.textContent = (auth.name ? auth.name + " · " : "") + "synced " +
       SYNCED.toLocaleString("en-US", {month:"short", day:"numeric",
@@ -2676,7 +2851,7 @@ function render(){
     viewEl.classList.add("softEnter");
   }
   movePill(true);
-  setTrace(traceForView(), true);
+  setTraceDisplay(traceDisplayForView(), true);
 }
 var TAB_ORDER = ["courses","upcoming","whatif","settings"];
 function go(view){
@@ -2837,7 +3012,7 @@ document.getElementById("barShow").addEventListener("click", function(){
 viewEl.addEventListener("click", function(e){
   var t = e.target.closest("[data-open-course],[data-retry-course],[data-back],[data-goto-whatif],[data-wi-course]," +
     "[data-quick],[data-reset-course],[data-wi-clear],[data-hypo-del],[data-theme-set]," +
-    "[data-color-set],[data-expand],[data-goto-signin],[data-goto-settings],#hypoAdd,#replayBtn,#resetAlignBtn,#resetAllBtn,#refreshBtn,#signOutBtn");
+    "[data-color-set],[data-expand],[data-goto-signin],[data-goto-settings],#hypoAdd,#replayBtn,#resetAlignBtn,#resetAllBtn,#refreshBtn,#signOutBtn,#gradeNotchToggle");
   if(!t) return;
   if(t.hasAttribute("data-expand")){
     var key = t.getAttribute("data-expand");
@@ -2872,29 +3047,31 @@ viewEl.addEventListener("click", function(e){
   else if(t.hasAttribute("data-wi-course")){
     if(state.whatifCourseId !== +t.getAttribute("data-wi-course")) pendingAnim = {dir:0};
     state.whatifCourseId = +t.getAttribute("data-wi-course"); render();
+    updateWhatifNotchFromCourse();
   }
   else if(t.hasAttribute("data-quick")){
     var p = +t.getAttribute("data-quick");
     var calc = courseCalc(courseById(state.whatifCourseId));
     calc.remaining.forEach(function(a){ whatif[a.id] = Math.round(a.points_possible*p/100*2)/2; });
-    saveWhatif(); render();
+    saveWhatif(); render(); updateWhatifNotchFromCourse();
   }
   else if(t.hasAttribute("data-reset-course")){
     var c2 = courseById(state.whatifCourseId);
     c2.assignments.forEach(function(a){ delete whatif[a.id]; });
     delete hypo[c2.id];
-    saveWhatif(); saveHypo(); render();
+    saveWhatif(); saveHypo(); clearWhatifOnNotch(); render();
+    updateWhatifNotchFromCourse();
   }
   else if(t.hasAttribute("data-wi-clear")){
     delete whatif[t.getAttribute("data-wi-clear")];
-    saveWhatif(); render();
+    saveWhatif(); render(); updateWhatifNotchFromCourse();
   }
   else if(t.hasAttribute("data-hypo-del")){
     var cid = state.whatifCourseId;
     hypo[cid] = (hypo[cid]||[]).filter(function(h){
       return String(h.id) !== t.getAttribute("data-hypo-del");
     });
-    saveHypo(); render();
+    saveHypo(); render(); updateWhatifNotchFromCourse();
   }
   else if(t.id==="hypoAdd"){
     var name = document.getElementById("hypoName").value.trim();
@@ -2911,12 +3088,17 @@ viewEl.addEventListener("click", function(e){
     hypo[cid2].push({id:Date.now(), name:name, groupId:gid, pts:pts,
       score:Math.max(0, Math.min(pts, score))});
     saveHypo(); state.hypoOpen = true; render();
+    updateWhatifNotchFromCourse();
   }
   else if(t.hasAttribute("data-theme-set")){
     settings.theme = t.getAttribute("data-theme-set"); applySettings(); render();
   }
   else if(t.hasAttribute("data-color-set")){
     settings.color = t.getAttribute("data-color-set"); applySettings(); render();
+  }
+  else if(t.id==="gradeNotchToggle"){
+    settings.showGradeOnNotch = !settings.showGradeOnNotch;
+    applySettings(); render();
   }
   else if(t.id==="replayBtn"){
     replayAlignSweep();
@@ -2942,7 +3124,8 @@ viewEl.addEventListener("click", function(e){
   }
   else if(t.id==="resetAllBtn"){
     whatif = {}; hypo = {};
-    saveWhatif(); saveHypo(); render();
+    saveWhatif(); saveHypo(); clearWhatifOnNotch(); render();
+    updateWhatifNotchFromCourse();
   }
 });
 viewEl.addEventListener("input", function(e){
@@ -3038,12 +3221,16 @@ updateHeader();
 applySettings();
 renderWidget();
 buildTrace();
-window.addEventListener("resize", function(){ buildTrace(); movePill(false); });
+window.addEventListener("resize", function(){
+  buildTrace(); movePill(false);
+  if(!(typeof auth!=="undefined" && auth.connecting))
+    setTraceDisplay(traceDisplayForView(), false);
+});
 window.addEventListener("orientationchange", function(){ buildTrace(); movePill(false); });
 render();
 trace.current = 0; drawTrace(0);
 pulseTrace(1100);
-setTimeout(function(){ setTrace(traceForView(), true); }, 150);
+setTimeout(function(){ setTraceDisplay(traceDisplayForView(), true); }, 150);
 /* auto sign-in from a saved token (remembered on this device, or kept
    for this tab session); otherwise warm up the server endpoint */
 var storedAuth = authStoreRead();

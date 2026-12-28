@@ -89,7 +89,7 @@
     position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:60;pointer-events:none;
     font-size:12px;font-weight:500;letter-spacing:.02em;color:var(--loader);
     background:var(--bg);padding:1px 8px;border-radius:999px;font-variant-numeric:tabular-nums;
-    transition:background-color .45s ease,color .35s ease;
+    transition:background-color .45s ease,color .35s ease,top .35s ease;
   }
 
   /* ---------- layout ---------- */
@@ -369,6 +369,8 @@
   input[type="color"]{width:44px;height:44px;border:1px solid var(--border);border-radius:50%;padding:2px;background:var(--card)}
   input[type="range"].wide{flex:1;height:36px;min-width:0}
   .radiusVal{font-weight:500;font-variant-numeric:tabular-nums;flex:0 0 52px;text-align:right}
+  .setRow.phoneModelRow{display:block}
+  .phoneModelRow select{width:100%;margin-top:12px;min-width:0}
 
   /* bottom bar — solid surface, sliding pill */
   #bottomBar{
@@ -567,7 +569,7 @@
 </head>
 <body>
 <div id="notchWrap" aria-hidden="true">
-  <svg id="notchSvg" width="260" height="40" viewBox="0 0 260 40" preserveAspectRatio="none">
+  <svg id="notchSvg" width="174" height="42" viewBox="0 0 174 42" preserveAspectRatio="none">
     <path id="traceTrack" d="" vector-effect="non-scaling-stroke"/>
     <path id="traceProg" d="" vector-effect="non-scaling-stroke"/>
     <path id="tracePulse" d="" vector-effect="non-scaling-stroke"/>
@@ -624,7 +626,7 @@ function storeGet(k, fallback){
 }
 function storeSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 
-var settings = Object.assign({theme:"system", color:"#E03C31", radius:29.5}, storeGet("cg-settings", {}));
+var settings = Object.assign({theme:"system", color:"#E03C31", radius:29.5, phoneModel:"iphone13"}, storeGet("cg-settings", {}));
 if(settings.theme === "auto") settings.theme = "system"; /* Auto = follow system */
 if(["light","dark","system"].indexOf(settings.theme) === -1) settings.theme = "system";
 var whatif   = {};   /* assignmentId -> hypothetical score (loaded per account) */
@@ -830,20 +832,130 @@ function anyWhatif(){
 /* ---------- notch trace ---------- */
 var trace = {current:0, target:0, raf:null, len:0, pulseRaf:null};
 function isDesktop(){ return window.innerWidth >= 1024; }
-function notchPath(){
-  var vw = Math.min(window.innerWidth, 640);
-  var W = Math.max(190, Math.min(260, vw*0.6));
-  var H = 36, r = Math.min(settings.radius, H-2, W/2-2);
-  var x0 = (260-W)/2, x1 = x0+W;
-  return "M "+x0+" 0 L "+x0+" "+(H-r)+" A "+r+" "+r+" 0 0 0 "+(x0+r)+" "+H+
-         " L "+(x1-r)+" "+H+" A "+r+" "+r+" 0 0 0 "+x1+" "+(H-r)+" L "+x1+" 0";
+
+/* Phone model presets: each sets the trace width (the notch width,
+   so the line hugs its edges), height (notch depth + 3), top offset
+   and corner radius. iPhone 13 is the default: 162 wide, depth 33,
+   radius 29.5. Dynamic Island models wrap the island pill instead.
+   screens are the models' portrait CSS sizes, for Auto detection. */
+var PHONE_MODELS = [
+  {id:"iphone13", label:"iPhone 13 / 13 Pro / 14", short:"iPhone 13",
+   kind:"notch", w:162, h:36, top:0, radius:29.5, screens:[[390,844]]},
+  {id:"iphone13mini", label:"iPhone 13 mini", short:"iPhone 13 mini",
+   kind:"notch", w:172, h:38, top:0, radius:29.5, screens:[[375,812]]},
+  {id:"iphone12", label:"iPhone 12 / 12 Pro", short:"iPhone 12",
+   kind:"notch", w:209, h:34, top:0, radius:26, screens:[[390,844]]},
+  {id:"iphone12mini", label:"iPhone 12 mini", short:"iPhone 12 mini",
+   kind:"notch", w:214, h:36, top:0, radius:26, screens:[[360,780]]},
+  {id:"iphone11", label:"iPhone 11 / XR", short:"iPhone 11",
+   kind:"notch", w:228, h:35, top:0, radius:26, screens:[[414,896]]},
+  {id:"iphone11pro", label:"iPhone 11 Pro / X / XS", short:"iPhone 11 Pro",
+   kind:"notch", w:209, h:33, top:0, radius:24, screens:[[375,812]]},
+  {id:"iphone11promax", label:"iPhone 11 Pro Max / XS Max", short:"iPhone 11 Pro Max",
+   kind:"notch", w:204, h:33, top:0, radius:24, screens:[[414,896]]},
+  {id:"island", label:"Dynamic Island (14 Pro / 15 / 16)", short:"Dynamic Island",
+   kind:"island", w:132, h:43, top:8, radius:21.5,
+   screens:[[393,852],[430,932],[402,874],[440,956]]}
+];
+function phoneModelById(id){
+  for(var i=0;i<PHONE_MODELS.length;i++)
+    if(PHONE_MODELS[i].id===id) return PHONE_MODELS[i];
+  return null;
+}
+if(settings.phoneModel!=="auto" && !phoneModelById(settings.phoneModel))
+  settings.phoneModel = "iphone13";
+var lastAutoModelId = null;
+function detectPhoneModel(){
+  /* closest preset to the screen size; width counts most, since
+     browser chrome shrinks the visible height. On a real iPhone the
+     screen size is the device size; in a resized desktop window it
+     isn't, so only trust it when it matches the window width. */
+  var pw = Math.min(window.innerWidth||390, window.innerHeight||844);
+  var ph = Math.max(window.innerWidth||390, window.innerHeight||844);
+  if(window.screen && screen.width && screen.height){
+    var sw = Math.min(screen.width, screen.height);
+    var sh = Math.max(screen.width, screen.height);
+    if(Math.abs(sw-pw) <= 60){ pw = sw; ph = sh; }
+  }
+  var best = PHONE_MODELS[0], bestScore = Infinity;
+  PHONE_MODELS.forEach(function(m){
+    m.screens.forEach(function(s){
+      var score = Math.abs(pw-s[0])*4 + Math.abs(ph-s[1]);
+      if(score < bestScore){ bestScore = score; best = m; }
+    });
+  });
+  return best;
+}
+function activePhoneModel(){
+  return settings.phoneModel==="auto" ? detectPhoneModel()
+    : (phoneModelById(settings.phoneModel) || PHONE_MODELS[0]);
+}
+function phoneModelDescText(model){
+  return settings.phoneModel==="auto"
+    ? "Auto from screen size \u00b7 now " + model.short
+    : "Trace auto-adjusts to this model";
+}
+function updatePhoneModelDesc(model){
+  var el = document.getElementById("phoneModelDesc");
+  if(el) el.textContent = phoneModelDescText(model || activePhoneModel());
+}
+function syncRadiusControl(){
+  var model = activePhoneModel();
+  var range = document.getElementById("radiusRange");
+  var val = document.getElementById("radiusVal");
+  var desc = document.getElementById("radiusDesc");
+  if(range){
+    range.max = model.kind==="island" ? model.radius : 40;
+    range.value = settings.radius;
+  }
+  if(val) val.textContent = fmtNum(settings.radius);
+  if(desc) desc.textContent = fmtNum(model.radius) + " fits " + model.short;
+}
+function notchGeometry(){
+  var m = activePhoneModel();
+  var w = Math.min(m.w, Math.max(120, (window.innerWidth||390)-24));
+  var r = Math.max(0, Math.min(settings.radius,
+    m.kind==="island" ? m.h/2 : m.h-2, w/2-2));
+  return {model:m, w:w, h:m.h, top:m.top, r:r, svgW:w+12, svgH:m.top+m.h+6};
+}
+function notchPath(g){
+  g = g || notchGeometry();
+  var x0 = (g.svgW-g.w)/2, x1 = x0+g.w, y0 = g.top, y1 = g.top+g.h, r = g.r;
+  if(g.model.kind==="island"){
+    /* closed pill around the island, starting at the top center */
+    var cx = g.svgW/2;
+    return "M "+cx+" "+y0+
+      " L "+(x1-r)+" "+y0+" A "+r+" "+r+" 0 0 1 "+x1+" "+(y0+r)+
+      " L "+x1+" "+(y1-r)+" A "+r+" "+r+" 0 0 1 "+(x1-r)+" "+y1+
+      " L "+(x0+r)+" "+y1+" A "+r+" "+r+" 0 0 1 "+x0+" "+(y1-r)+
+      " L "+x0+" "+(y0+r)+" A "+r+" "+r+" 0 0 1 "+(x0+r)+" "+y0+" Z";
+  }
+  return "M "+x0+" "+y0+" L "+x0+" "+(y1-r)+" A "+r+" "+r+" 0 0 0 "+(x0+r)+" "+y1+
+         " L "+(x1-r)+" "+y1+" A "+r+" "+r+" 0 0 0 "+x1+" "+(y1-r)+" L "+x1+" "+y0;
 }
 function buildTrace(){
-  if(isDesktop()){ trace.len = 0; return; } /* no top bar on desktop */
-  var d = notchPath();
+  var g = notchGeometry();
+  /* Auto: if a resize/rotation lands on another model, adopt its radius */
+  if(settings.phoneModel==="auto"){
+    if(lastAutoModelId && lastAutoModelId!==g.model.id){
+      settings.radius = g.model.radius;
+      storeSet("cg-settings", settings);
+      g = notchGeometry();
+      syncRadiusControl();
+    }
+    lastAutoModelId = g.model.id;
+  }
+  var svg = document.getElementById("notchSvg");
+  svg.setAttribute("width", g.svgW);
+  svg.setAttribute("height", g.svgH);
+  svg.setAttribute("viewBox", "0 0 "+g.svgW+" "+g.svgH);
+  document.getElementById("traceReadout").style.top = (g.top+g.h+8)+"px";
+  updatePhoneModelDesc(g.model);
+  var d = notchPath(g);
   ["traceTrack","traceProg","tracePulse"].forEach(function(id){
     document.getElementById(id).setAttribute("d", d);
   });
+  if(isDesktop()){ trace.len = 0; return; } /* no top bar on desktop */
   var prog = document.getElementById("traceProg");
   trace.len = prog.getTotalLength();
   prog.style.strokeDasharray = trace.len;
@@ -1446,9 +1558,24 @@ function renderSettings(){
     '<input type="color" id="customColor" value="' + esc(settings.color) +
       '" aria-label="Custom trace color">' +
     '</div></div></div>';
+  html += '<div class="setRow notchOnly phoneModelRow"><div class="lab">' +
+    '<div class="t">Phone model</div>' +
+    '<div class="d" id="phoneModelDesc">' +
+      esc(phoneModelDescText(activePhoneModel())) + '</div></div>' +
+    '<select id="phoneModel" aria-label="Phone model">' +
+    '<option value="auto"' + (settings.phoneModel==="auto"?" selected":"") +
+      '>Auto (detect from screen size)</option>' +
+    PHONE_MODELS.map(function(m){
+      return '<option value="' + m.id + '"' +
+        (settings.phoneModel===m.id?" selected":"") + '>' + esc(m.label) + '</option>';
+    }).join("") +
+    '</select></div>';
   html += '<div class="setRow notchOnly"><div class="lab"><div class="t">Notch corner radius</div>' +
-    '<div class="d">29.5 fits iPhone 13</div></div>' +
-    '<input type="range" class="wide" id="radiusRange" min="0" max="40" step="0.5" value="' +
+    '<div class="d" id="radiusDesc">' + fmtNum(activePhoneModel().radius) +
+      ' fits ' + esc(activePhoneModel().short) + '</div></div>' +
+    '<input type="range" class="wide" id="radiusRange" min="0" max="' +
+      (activePhoneModel().kind==="island" ? activePhoneModel().radius : 40) +
+      '" step="0.5" value="' +
       settings.radius + '" aria-label="Notch corner radius">' +
     '<span class="radiusVal" id="radiusVal">' + fmtNum(settings.radius) + '</span></div>';
   html += '<div class="setRow notchOnly"><div class="lab"><div class="t">Replay notch load</div>' +
@@ -2726,6 +2853,18 @@ viewEl.addEventListener("change", function(e){
   if(e.target.id==="aSort"){ state.sort = e.target.value; renderDetail(); }
   if(e.target.id==="customColor"){ render(); }
   if(e.target.id==="proxyUrl"){ saveProxyInput(true); }
+  if(e.target.id==="phoneModel"){
+    settings.phoneModel = e.target.value;
+    var model = activePhoneModel();
+    settings.radius = model.radius;
+    if(settings.phoneModel==="auto") lastAutoModelId = model.id;
+    applySettings(); buildTrace(); syncRadiusControl();
+    /* replay the sweep so the new fit is visible right away */
+    if(!auth.connecting){
+      trace.current = 0; drawTrace(0); pulseTrace(1100);
+      setTimeout(function(){ setTrace(traceForView(), true); }, 120);
+    }
+  }
 });
 
 /* ---------- widget ---------- */
@@ -2766,6 +2905,7 @@ applySettings();
 renderWidget();
 buildTrace();
 window.addEventListener("resize", function(){ buildTrace(); movePill(false); });
+window.addEventListener("orientationchange", function(){ buildTrace(); movePill(false); });
 render();
 trace.current = 0; drawTrace(0);
 pulseTrace(1100);
